@@ -5,6 +5,7 @@ set(sources
     TestBatchProcessingContext.cpp
     TestColorDetection.cpp
     TestContentSpanFinder.cpp
+    TestDefaultParamsProfile.cpp
     TestDeviationProvider.cpp
     TestDurationFormatter.cpp
     TestGifInput.cpp
