@@ -3,6 +3,7 @@
 
 #include "MainWindow.h"
 
+
 #include <core/ApplicationSettings.h>
 #include <core/IconProvider.h>
 
@@ -683,6 +684,10 @@ void MainWindow::switchToNewProject(const std::shared_ptr<ProjectPages>& pages,
       // New project - just create the output directory
       QDir().mkpath(outDir);
     }
+  }
+
+  if (pages->numImages() > 0) {
+    emit projectLoaded();
   }
 }  // MainWindow::switchToNewProject
 
@@ -1910,64 +1915,72 @@ void MainWindow::startAutoMode() {
   if (isBatchProcessingInProgress() || !isProjectLoaded()) return;
   if (m_thumbSequence->firstPage().isNull()) return;
 
-  AutoProcessDialog::ColorHandling colorHandling = AutoProcessDialog::ColorHandling::BestGuess;
-  bool autoFastOcr = true;
-  bool autoMultilingualOcr = false;
-  bool autoSkipOcrLanguageCorrection = true;
+  AutoProcessOptions options;
   if (benchmark::benchmarkAutoEnabled()) {
-    m_autoModeIncludeOcr = benchmark::benchmarkOcrEnabled();
-    m_autoModeRedetectColor = true;
+    options.includeOcr = benchmark::benchmarkOcrEnabled();
+    options.redetectColor = true;
+    bool accurateOk = false;
+    const int accurate =
+        qEnvironmentVariableIntValue("SCANTAILOR_BENCHMARK_OCR_ACCURATE", &accurateOk);
+    options.accurateOcr = !accurateOk || accurate != 0;
+    bool languageCorrectionOk = false;
+    const int languageCorrection = qEnvironmentVariableIntValue(
+        "SCANTAILOR_BENCHMARK_OCR_LANGUAGE_CORRECTION", &languageCorrectionOk);
+    if (languageCorrectionOk) {
+      options.ocrLanguageCorrection = languageCorrection != 0;
+    }
+    options.ocrLanguage = qEnvironmentVariable("SCANTAILOR_BENCHMARK_OCR_LANGUAGE");
   } else {
     AutoProcessDialog dialog(this);
     if (dialog.exec() != QDialog::Accepted) {
       return;
     }
-    m_autoModeIncludeOcr = dialog.includeOcr();
-    m_autoModeRedetectColor = dialog.redetectColor();
-    colorHandling = dialog.colorHandling();
-    autoFastOcr = dialog.fastOcr();
-    autoMultilingualOcr = dialog.multilingualOcr();
-    autoSkipOcrLanguageCorrection = dialog.skipOcrLanguageCorrection();
+    options.includeOcr = dialog.includeOcr();
+    options.redetectColor = dialog.redetectColor();
+    options.colorHandling = dialog.colorHandling();
+    options.accurateOcr = !dialog.fastOcr();
+    options.ocrLanguageCorrection = !dialog.skipOcrLanguageCorrection();
+    if (dialog.multilingualOcr()) {
+      options.ocrLanguage = QStringLiteral("auto");
+    } else if (m_stages->ocrFilter()->settings()->language() == QStringLiteral("auto")) {
+      // Preserve an explicit primary language chosen on the OCR stage.
+      options.ocrLanguage = QString();
+    }
   }
+
+  startAutoProcess(options);
+}
+
+void MainWindow::startAutoProcess(const AutoProcessOptions& options) {
+  if (isBatchProcessingInProgress() || !isProjectLoaded()) return;
+  if (m_thumbSequence->firstPage().isNull()) return;
+
+  m_autoModeIncludeOcr = options.includeOcr;
+  m_autoModeRedetectColor = options.redetectColor;
 
   if (m_autoModeIncludeOcr) {
     auto ocrSettings = m_stages->ocrFilter()->settings();
     ocrSettings->setOcrEnabled(true);
-    if (benchmark::benchmarkAutoEnabled()) {
-      bool accurateOk = false;
-      const int accurate =
-          qEnvironmentVariableIntValue("SCANTAILOR_BENCHMARK_OCR_ACCURATE", &accurateOk);
-      ocrSettings->setUseAccurateRecognition(!accurateOk || accurate != 0);
-      bool languageCorrectionOk = false;
-      const int languageCorrection = qEnvironmentVariableIntValue(
-          "SCANTAILOR_BENCHMARK_OCR_LANGUAGE_CORRECTION", &languageCorrectionOk);
-      if (languageCorrectionOk) {
-        ocrSettings->setUseLanguageCorrection(languageCorrection != 0);
-      }
-      ocrSettings->setLanguage(qEnvironmentVariable("SCANTAILOR_BENCHMARK_OCR_LANGUAGE"));
-    } else {
-      ocrSettings->setUseAccurateRecognition(!autoFastOcr);
-      if (autoMultilingualOcr) {
-        ocrSettings->setLanguage(QStringLiteral("auto"));
-      } else if (ocrSettings->language() == QStringLiteral("auto")) {
-        // Preserve an explicit primary language chosen on the OCR stage.
-        ocrSettings->setLanguage(QString());
-      }
-      ocrSettings->setUseLanguageCorrection(!autoSkipOcrLanguageCorrection);
+    ocrSettings->setUseAccurateRecognition(options.accurateOcr);
+    if (options.ocrLanguage) {
+      ocrSettings->setLanguage(*options.ocrLanguage);
+    }
+    if (options.ocrLanguageCorrection) {
+      ocrSettings->setUseLanguageCorrection(*options.ocrLanguageCorrection);
     }
   }
 
   auto finalizeSettings = m_stages->finalizeFilter()->settings();
-  switch (colorHandling) {
-    case AutoProcessDialog::ColorHandling::ForceBlackAndWhite:
+  switch (options.colorHandling) {
+    case AutoProcessOptions::ColorHandling::ForceBlackAndWhite:
       m_autoModeForceBlackAndWhite = true;
       finalizeSettings->setAutoColorModePolicy(finalize::AutoColorModePolicy::ForceBlackAndWhite);
       break;
-    case AutoProcessDialog::ColorHandling::BlackAndWhiteAndGrayscale:
+    case AutoProcessOptions::ColorHandling::BlackAndWhiteAndGrayscale:
       m_autoModeForceBlackAndWhite = false;
       finalizeSettings->setAutoColorModePolicy(finalize::AutoColorModePolicy::NeverColor);
       break;
-    case AutoProcessDialog::ColorHandling::BestGuess:
+    case AutoProcessOptions::ColorHandling::BestGuess:
       m_autoModeForceBlackAndWhite = false;
       finalizeSettings->setAutoColorModePolicy(finalize::AutoColorModePolicy::BestGuess);
       break;
@@ -2089,26 +2102,32 @@ void MainWindow::autoModeAdvance() {
         startBatchProcessing();
       } else {
         finishAutoProcess(/*completed=*/true);
-        QApplication::alert(this);
-        if (m_checkBeepWhenFinished()) {
-          QApplication::beep();
-        }
+        announceAutoProcessCompletion();
         goFirstPage();
       }
       break;
 
     case AUTO_OCR:
       finishAutoProcess(/*completed=*/true);
-      QApplication::alert(this);
-      if (m_checkBeepWhenFinished()) {
-        QApplication::beep();
-      }
+      announceAutoProcessCompletion();
       goFirstPage();
       break;
 
     default:
       finishAutoProcess(/*completed=*/false);
       break;
+  }
+}
+
+void MainWindow::announceAutoProcessCompletion() {
+  if (m_headless) {
+    // Nobody is watching a hidden window; the command line front end reports
+    // completion itself.
+    return;
+  }
+  QApplication::alert(this);
+  if (m_checkBeepWhenFinished()) {
+    QApplication::beep();
   }
 }
 
@@ -2159,6 +2178,7 @@ void MainWindow::finishAutoProcess(const bool completed) {
     m_autoTimingSummary.clear();
     m_autoTimingBreakdown.clear();
     resetAutoProcessColorPolicy();
+    emit autoProcessFinished(completed);
     return;
   }
 
@@ -2217,7 +2237,7 @@ void MainWindow::finishAutoProcess(const bool completed) {
         completed, elapsedMilliseconds, pageCount, m_autoStageElapsedMs, imageLoadStats, ocrMetrics);
   }
 
-  const bool showSummary = completed && !benchmark::benchmarkAutoEnabled();
+  const bool showSummary = completed && !benchmark::benchmarkAutoEnabled() && !m_headless;
   m_autoModeTimer.invalidate();
   m_autoStageTimer.invalidate();
   m_autoModeStage = AUTO_NONE;
@@ -2230,6 +2250,7 @@ void MainWindow::finishAutoProcess(const bool completed) {
   }
   m_autoTimingSummary.clear();
   m_autoTimingBreakdown.clear();
+  emit autoProcessFinished(completed);
   if (benchmark::benchmarkAutoEnabled()) {
     // Qt's normal quit path can leave a GUI process resident under
     // LaunchServices even after the event loop is asked to stop. All worker
@@ -2692,6 +2713,10 @@ PageSequence MainWindow::exportPageSequence() const {
 
 const OutputFileNameGenerator& MainWindow::outFileNameGen() const {
   return m_outFileNameGen;
+}
+
+bool MainWindow::exportPdfHeadless(const QString& outputPath, QString* errorMessage) {
+  return m_pdfExportFlow->exportHeadless(outputPath, errorMessage);
 }
 
 void MainWindow::newProject() {

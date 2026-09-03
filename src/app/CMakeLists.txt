@@ -15,6 +15,8 @@ set(gui_only_sources
     RelinkingDialog.cpp RelinkingDialog.h
     SettingsDialog.cpp SettingsDialog.h
     AutoProcessDialog.cpp AutoProcessDialog.h
+    AutoProcessOptions.h
+    CliRunner.cpp CliRunner.h
     FixDpiDialog.cpp FixDpiDialog.h
     LoadFilesStatusDialog.cpp LoadFilesStatusDialog.h
     ProjectCreationContext.cpp ProjectCreationContext.h
@@ -171,6 +173,20 @@ if(APPLE)
     foreach(_prefix IN LISTS SCANTAILOR_BUNDLE_DEPENDENCY_PREFIXES)
       list(APPEND SCANTAILOR_BUNDLE_PREFIX_ARGS --prefix "${_prefix}")
     endforeach()
+
+    # macdeployqt only deploys the platform plugin the app actually uses, but a
+    # command line conversion asks for the offscreen one, so deploy it by hand.
+    set(SCANTAILOR_OFFSCREEN_PLUGIN_COMMAND)
+    if(TARGET Qt6::QOffscreenIntegrationPlugin)
+      list(APPEND SCANTAILOR_OFFSCREEN_PLUGIN_COMMAND
+        COMMAND /bin/bash "${CMAKE_SOURCE_DIR}/packaging/macos/deploy-offscreen-plugin.sh"
+          "${SCANTAILOR_BUNDLE_DIR}"
+          "$<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>")
+    else()
+      message(WARNING "Qt offscreen platform plugin not found. "
+                      "Command line conversions will fall back to the default platform.")
+    endif()
+
     set(SCANTAILOR_BUNDLE_CONTENTS_DIR "${SCANTAILOR_BUNDLE_DIR}/Contents")
     set(SCANTAILOR_BUNDLE_FRAMEWORKS_DIR "${SCANTAILOR_BUNDLE_CONTENTS_DIR}/Frameworks")
     set(SCANTAILOR_BUNDLE_PLUGINS_DIR "${SCANTAILOR_BUNDLE_CONTENTS_DIR}/PlugIns")
@@ -202,6 +218,7 @@ if(APPLE)
         "${SCANTAILOR_BUNDLE_DIR}"
         -always-overwrite
       COMMAND /bin/bash "${CMAKE_SOURCE_DIR}/packaging/macos/fix-bundle-libs.sh" "${SCANTAILOR_BUNDLE_DIR}" ${SCANTAILOR_BUNDLE_PREFIX_ARGS}
+      ${SCANTAILOR_OFFSCREEN_PLUGIN_COMMAND}
       COMMAND ${CMAKE_COMMAND} -E copy_directory
         "$<TARGET_BUNDLE_DIR:scantailor>/Contents/Resources"
         "${SCANTAILOR_BUNDLE_CONTENTS_DIR}/Resources"
@@ -218,6 +235,7 @@ if(APPLE)
         "${SCANTAILOR_BUNDLED_ZOTERO_PLUGIN_XPI}"
       COMMAND /bin/bash "${SCANTAILOR_ADHOC_SIGN_SCRIPT}" "${SCANTAILOR_BUNDLE_DIR}"
       DEPENDS scantailor "${SCANTAILOR_README_PDF}"
+        "${CMAKE_SOURCE_DIR}/packaging/macos/deploy-offscreen-plugin.sh"
         "${SCANTAILOR_ZOTERO_PLUGIN_MANIFEST}"
         "${SCANTAILOR_ZOTERO_PLUGIN_VALIDATOR}"
         "${SCANTAILOR_ADHOC_SIGN_SCRIPT}"
