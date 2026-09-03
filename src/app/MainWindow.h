@@ -527,6 +527,7 @@ class MainWindow : public QMainWindow,
   AutoModeStage m_autoModeStage = AUTO_NONE;
   bool m_autoModeIncludeOcr = false;
   bool m_autoModeForceBlackAndWhite = false;
+  bool m_autoModeForceGrayscale = false;
   bool m_autoModeRedetectColor = false;
   QElapsedTimer m_autoModeTimer;
   QElapsedTimer m_autoStageTimer;
