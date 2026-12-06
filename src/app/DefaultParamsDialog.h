@@ -170,6 +170,7 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   std::set<QString> m_reservedProfileNames;
 
   ConnectionManager m_connectionManager;
+  QCheckBox* m_rightPageFirstCB = nullptr;
 };
 
 

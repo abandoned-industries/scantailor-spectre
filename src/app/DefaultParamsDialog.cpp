@@ -34,6 +34,11 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
       m_currentUnits(MILLIMETRES),
       m_connectionManager(std::bind(&DefaultParamsDialog::setupUiConnections, this)) {
   setupUi(this);
+
+  m_rightPageFirstCB = new QCheckBox(tr("Right page first (right-to-left books)"), this);
+  m_rightPageFirstCB->setToolTip(
+      tr("New projects put the right half of a split image first, as in Japanese vertical text."));
+  horizontalLayout_25->addWidget(m_rightPageFirstCB);
   setupIcons();
 
   layoutModeCB->addItem(tr("Auto"), MODE_AUTO);
@@ -162,6 +167,7 @@ void DefaultParamsDialog::updateFixOrientationDisplay(const DefaultParams::FixOr
 }
 
 void DefaultParamsDialog::updatePageSplitDisplay(const DefaultParams::PageSplitParams& params) {
+  m_rightPageFirstCB->setChecked(params.isRightPageFirst());
   LayoutType layoutType = params.getLayoutType();
   if (layoutType == AUTO_LAYOUT_TYPE) {
     layoutModeCB->setCurrentIndex(layoutModeCB->findData(static_cast<int>(MODE_AUTO)));
@@ -696,6 +702,7 @@ std::unique_ptr<DefaultParams> DefaultParamsDialog::buildParams() const {
     layoutType = TWO_PAGES;
   }
   DefaultParams::PageSplitParams pageSplitParams(layoutType);
+  pageSplitParams.setRightPageFirst(m_rightPageFirstCB->isChecked());
 
   DefaultParams::DeskewParams deskewParams(angleSpinBox->value(), deskewAutoBtn->isChecked() ? MODE_AUTO : MODE_MANUAL);
 

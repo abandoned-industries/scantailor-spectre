@@ -104,11 +104,13 @@ DefaultParams::PageSplitParams::PageSplitParams(page_split::LayoutType layoutTyp
 DefaultParams::PageSplitParams::PageSplitParams() : m_layoutType(AUTO_LAYOUT_TYPE) {}
 
 DefaultParams::PageSplitParams::PageSplitParams(const QDomElement& el)
-    : m_layoutType(layoutTypeFromString(el.attribute("layoutType"))) {}
+    : m_layoutType(layoutTypeFromString(el.attribute("layoutType"))),
+      m_rightPageFirst(el.attribute("rightPageFirst") == "1") {}
 
 QDomElement DefaultParams::PageSplitParams::toXml(QDomDocument& doc, const QString& name) const {
   QDomElement el(doc.createElement(name));
   el.setAttribute("layoutType", layoutTypeToString(m_layoutType));
+  el.setAttribute("rightPageFirst", m_rightPageFirst ? "1" : "0");
   return el;
 }
 

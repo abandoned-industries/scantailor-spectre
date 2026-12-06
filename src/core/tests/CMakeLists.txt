@@ -25,6 +25,7 @@ set(sources
     TestPlatePrior.cpp
     TestProjectFolder.cpp
     TestProjectPortability.cpp
+    TestProjectPagesOrder.cpp
     TestSmartFilenameOrdering.cpp
     TestThumbnailInvalidation.cpp
     TestTiffCompressionWiring.cpp

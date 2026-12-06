@@ -5,6 +5,9 @@
 
 #include <core/IconProvider.h>
 
+#include <QComboBox>
+#include <QHBoxLayout>
+#include <QLabel>
 #include <cassert>
 #include <utility>
 
@@ -22,9 +25,26 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings,
     : m_settings(std::move(settings)),
       m_pages(std::move(pageSequence)),
       m_pageSelectionAccessor(pageSelectionAccessor),
+      m_pageOrderCB(nullptr),
       m_connectionManager(std::bind(&OptionsWidget::setupUiConnections, this)) {
   setupUi(this);
   setupIcons();
+
+  {
+    auto* row = new QHBoxLayout();
+    auto* label = new QLabel(tr("First page:"), this);
+    m_pageOrderCB = new QComboBox(this);
+    m_pageOrderCB->addItem(tr("Left page (left to right)"), static_cast<int>(Qt::LeftToRight));
+    m_pageOrderCB->addItem(tr("Right page (right to left)"), static_cast<int>(Qt::RightToLeft));
+    m_pageOrderCB->setToolTip(
+        tr("Which half of a split image comes first in the page order and the exported PDF.\n"
+           "Choose the right page for books bound on the right, such as Japanese vertical text.\n"
+           "Applies to the whole project."));
+    label->setBuddy(m_pageOrderCB);
+    row->addWidget(label);
+    row->addWidget(m_pageOrderCB, 1);
+    verticalLayout->addLayout(row);
+  }
 
   // Workaround for QTBUG-182
   auto* grp = new QButtonGroup(this);
@@ -40,6 +60,7 @@ void OptionsWidget::preUpdateUI(const PageId& pageId) {
   auto block = m_connectionManager.getScopedBlock();
 
   m_pageId = pageId;
+  m_pageOrderCB->setCurrentIndex(m_pageOrderCB->findData(static_cast<int>(m_pages->layoutDirection())));
   const Settings::Record record(m_settings->getPageRecord(pageId.imageId()));
   const LayoutType layoutType(record.combinedLayoutType());
 
@@ -234,6 +255,7 @@ void OptionsWidget::setupUiConnections() {
   CONNECT(changeBtn, SIGNAL(clicked()), this, SLOT(showChangeDialog()));
   CONNECT(autoBtn, SIGNAL(toggled(bool)), this, SLOT(splitLineModeChanged(bool)));
   CONNECT(resetAllSplitsBtn, SIGNAL(clicked()), this, SLOT(resetAllSplits()));
+  CONNECT(m_pageOrderCB, SIGNAL(currentIndexChanged(int)), this, SLOT(pageOrderSelected(int)));
 }
 
 #undef CONNECT
@@ -245,6 +267,15 @@ void OptionsWidget::resetAllSplits() {
 
   emit invalidateAllThumbnails();
   emit reloadRequested();
+}
+
+void OptionsWidget::pageOrderSelected(const int index) {
+  const auto direction = static_cast<Qt::LayoutDirection>(m_pageOrderCB->itemData(index).toInt());
+  if (direction == m_pages->layoutDirection()) {
+    return;
+  }
+  m_pages->setLayoutDirection(direction);
+  emit pageOrderChanged();
 }
 
 void OptionsWidget::setupIcons() {

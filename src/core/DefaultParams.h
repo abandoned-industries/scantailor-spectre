@@ -80,8 +80,14 @@ class DefaultParams {
 
     void setLayoutType(page_split::LayoutType layoutType);
 
+    /** New projects put the right half of two-page images first (right-to-left books). */
+    bool isRightPageFirst() const { return m_rightPageFirst; }
+
+    void setRightPageFirst(bool rightPageFirst) { m_rightPageFirst = rightPageFirst; }
+
    private:
     page_split::LayoutType m_layoutType;
+    bool m_rightPageFirst = false;
   };
 
   class SelectContentParams {

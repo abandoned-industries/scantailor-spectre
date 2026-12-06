@@ -1266,6 +1266,10 @@ void MainWindow::setOptionsWidget(FilterOptionsWidget* widget, const Ownership o
   // Output destination and encoding controls live only on Finalize.
   // Check the signal itself rather than including finalize/OptionsWidget.h
   // here; several filters generate a same-named ui_OptionsWidget.h.
+  // Split Pages can swap which half of a two-page image comes first.
+  if (widget->metaObject()->indexOfSignal("pageOrderChanged()") >= 0) {
+    connect(widget, SIGNAL(pageOrderChanged()), this, SLOT(pageOrderChanged()));
+  }
   if (widget->metaObject()->indexOfSignal("outputDirectoryChanged(QString)") >= 0) {
     connect(widget, SIGNAL(outputDirectoryChanged(const QString&)),
             this, SLOT(outputDirectoryChanged(const QString&)));
@@ -1831,6 +1835,12 @@ void MainWindow::outputFormatSettingChanged(int format) {
 void MainWindow::tiffCompressionSettingChanged(int compression) {
   m_outFileNameGen.setTiffCompression(static_cast<OutputTiffCompression>(compression));
   qDebug() << "TIFF compression setting changed to:" << compression;
+}
+
+void MainWindow::pageOrderChanged() {
+  // Output file names number the halves in page order (_1L/_2R vs _1R/_2L).
+  m_outFileNameGen.setLayoutDirection(m_pages->layoutDirection());
+  resetThumbSequence(currentPageOrderProvider(), ThumbnailSequence::KEEP_SELECTION);
 }
 
 void MainWindow::jpegQualitySettingChanged(int quality) {

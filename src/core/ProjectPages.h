@@ -48,6 +48,14 @@ class ProjectPages : public QObject {
 
   Qt::LayoutDirection layoutDirection() const;
 
+  /**
+   * \brief Chooses which half of a two-page image comes first.
+   *
+   * Left-to-right puts the left page first; right-to-left (Japanese vertical
+   * text, Hebrew, Arabic) puts the right page first.  Emits modified() on change.
+   */
+  void setLayoutDirection(Qt::LayoutDirection layoutDirection);
+
   PageSequence toPageSequence(PageView view) const;
 
   void listRelinkablePaths(const VirtualFunction<void, const RelinkablePath&>& sink) const;
