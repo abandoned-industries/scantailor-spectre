@@ -8,12 +8,14 @@
 #include <core/DefaultParamsProvider.h>
 
 #include <cassert>
+#include <algorithm>
 #include <cmath>
 
 #include "Alignment.h"
 #include "ImageTransformation.h"
 #include "Margins.h"
 #include "Params.h"
+#include "PaperFit.h"
 
 namespace page_layout {
 QRectF Utils::adaptContentRect(const ImageTransformation& xform, const QRectF& contentRect) {
@@ -198,7 +200,11 @@ Margins Utils::calcSoftMarginsMM(const QSizeF& hardSizeMm,
 QPolygonF Utils::calcPageRectPhys(const ImageTransformation& xform,
                                   const QPolygonF& contentRectPhys,
                                   const Params& params,
-                                  const QSizeF& aggregateHardSizeMm) {
+                                  const QSizeF& aggregateHardSizeMm,
+                                  double* postScaleFactor) {
+  if (postScaleFactor) {
+    *postScaleFactor = 1.0;
+  }
   if (params.isFullBleed()) {
     return contentRectPhys;
   }
@@ -206,6 +212,13 @@ QPolygonF Utils::calcPageRectPhys(const ImageTransformation& xform,
   const QTransform pixelsToMmTransform(UnitsConverter(xform.origDpi()).transform(PIXELS, MILLIMETRES));
 
   QPolygonF polyMm(pixelsToMmTransform.map(contentRectPhys));
+  if (params.isPaperFitActive()) {
+    const double scale = extendPolyMmToPaper(polyMm, params.paperFit(), params.alignment());
+    if (postScaleFactor) {
+      *postScaleFactor = scale;
+    }
+    return pixelsToMmTransform.inverted().map(polyMm);
+  }
   extendPolyRectWithMargins(polyMm, params.hardMarginsMM());
 
   const QSizeF hardSizeMm(QLineF(polyMm[0], polyMm[1]).length(), QLineF(polyMm[0], polyMm[3]).length());
@@ -214,6 +227,62 @@ QPolygonF Utils::calcPageRectPhys(const ImageTransformation& xform,
 
   extendPolyRectWithMargins(polyMm, softMarginsMm);
   return pixelsToMmTransform.inverted().map(polyMm);
+}
+
+double Utils::extendPolyMmToPaper(QPolygonF& polyMm,
+                                  const PaperFit& paperFit,
+                                  const Alignment& alignment,
+                                  QPolygonF* middlePolyMm) {
+  const QSizeF contentSizeMm(QLineF(polyMm[0], polyMm[1]).length(), QLineF(polyMm[0], polyMm[3]).length());
+  const double scale = paperFit.calcScale(contentSizeMm);
+  const QSizeF paperSizeMm(paperFit.resolvedPaperSizeMM(contentSizeMm));
+  const Margins& paperMarginsMm = paperFit.marginsMM();
+
+  // Everything here is in physical millimetres; dividing paper millimetres
+  // by the scale gives the physical length that becomes them after scaling.
+  const Margins hardMarginsMm(paperMarginsMm.left() / scale, paperMarginsMm.top() / scale,
+                              paperMarginsMm.right() / scale, paperMarginsMm.bottom() / scale);
+  extendPolyRectWithMargins(polyMm, hardMarginsMm);
+  if (middlePolyMm) {
+    *middlePolyMm = polyMm;
+  }
+
+  const QSizeF hardSizeMm(QLineF(polyMm[0], polyMm[1]).length(), QLineF(polyMm[0], polyMm[3]).length());
+  const QSizeF targetSizeMm(paperSizeMm.width() / scale, paperSizeMm.height() / scale);
+  const double deltaWidth = std::max(0.0, targetSizeMm.width() - hardSizeMm.width());
+  const double deltaHeight = std::max(0.0, targetSizeMm.height() - hardSizeMm.height());
+
+  // Distribute the leftover space along the axis the content doesn't fill.
+  // Alignment buttons choose the side; auto, original and "not aligned"
+  // all mean centred here, since there is no aggregate page to refer to.
+  double left = 0.5 * deltaWidth;
+  double top = 0.5 * deltaHeight;
+  switch (alignment.horizontal()) {
+    case Alignment::LEFT:
+      left = 0.0;
+      break;
+    case Alignment::RIGHT:
+      left = deltaWidth;
+      break;
+    default:
+      break;
+  }
+  switch (alignment.vertical()) {
+    case Alignment::TOP:
+      top = 0.0;
+      break;
+    case Alignment::BOTTOM:
+      top = deltaHeight;
+      break;
+    default:
+      break;
+  }
+  if (alignment.isNull()) {
+    left = 0.5 * deltaWidth;
+    top = 0.5 * deltaHeight;
+  }
+  extendPolyRectWithMargins(polyMm, Margins(left, top, deltaWidth - left, deltaHeight - top));
+  return scale;
 }
 
 QPointF Utils::getRightUnitVector(const QPolygonF& polyRect) {
@@ -251,6 +320,7 @@ Params Utils::buildDefaultParams(const Dpi& dpi) {
   unitsConverter.convert(rightMargin, bottomMargin, defaultParams.getUnits(), MILLIMETRES);
 
   return Params(Margins(leftMargin, topMargin, rightMargin, bottomMargin), QRectF(), QRectF(), QSizeF(),
-                pageLayoutParams.getAlignment(), pageLayoutParams.isAutoMargins(), false);
+                pageLayoutParams.getAlignment(), pageLayoutParams.isAutoMargins(), false,
+                pageLayoutParams.getPaperFit());
 }
 }  // namespace page_layout

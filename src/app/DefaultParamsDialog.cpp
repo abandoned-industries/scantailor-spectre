@@ -10,6 +10,7 @@
 #include <filters/output/PictureShapeOptions.h>
 #include <filters/finalize/Settings.h>
 #include <filters/ocr/Settings.h>
+#include <filters/page_layout/PaperFitWidget.h>
 #include <filters/page_split/LayoutType.h>
 
 #include <QLineEdit>
@@ -34,6 +35,9 @@ DefaultParamsDialog::DefaultParamsDialog(QWidget* parent)
       m_currentUnits(MILLIMETRES),
       m_connectionManager(std::bind(&DefaultParamsDialog::setupUiConnections, this)) {
   setupUi(this);
+
+  m_paperFitWidget = new page_layout::PaperFitWidget(this);
+  verticalLayout_15->insertWidget(verticalLayout_15->indexOf(marginsGroup) + 1, m_paperFitWidget);
   setupIcons();
 
   layoutModeCB->addItem(tr("Auto"), MODE_AUTO);
@@ -267,6 +271,7 @@ void DefaultParamsDialog::updateExportDisplay(const DefaultParams::ExportParams&
 }
 
 void DefaultParamsDialog::updatePageLayoutDisplay(const DefaultParams::PageLayoutParams& params) {
+  m_paperFitWidget->setPaperFit(params.getPaperFit());
   autoMargins->setChecked(params.isAutoMargins());
   marginsWidget->setEnabled(!params.isAutoMargins());
 
@@ -744,6 +749,7 @@ std::unique_ptr<DefaultParams> DefaultParamsDialog::buildParams() const {
   DefaultParams::PageLayoutParams pageLayoutParams(Margins(leftMarginSpinBox->value(), topMarginSpinBox->value(),
                                                            rightMarginSpinBox->value(), bottomMarginSpinBox->value()),
                                                    alignment, autoMargins->isChecked());
+  pageLayoutParams.setPaperFit(m_paperFitWidget->paperFit());
 
   const int dpi = (dpiSelector->currentIndex() != m_customDpiItemIdx) ? dpiSelector->currentText().toInt()
                                                                       : m_customDpiValue.toInt();

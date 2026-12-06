@@ -50,6 +50,8 @@ ImageView::ImageView(const std::shared_ptr<Settings>& settings,
       m_leftRightLinked(optWidget.leftRightLinked()),
       m_topBottomLinked(optWidget.topBottomLinked()),
       m_fullBleed(settings->isPageFullBleed(pageId)),
+      m_paperFitActive(!m_fullBleed && settings->getPagePaperFit(pageId).isEnabled()),
+      m_paperFit(settings->getPagePaperFit(pageId)),
       m_guidesFreeIndex(0),
       m_contextMenu(new QMenu(this)),
       m_guideUnderMouse(-1),
@@ -63,8 +65,14 @@ ImageView::ImageView(const std::shared_ptr<Settings>& settings,
 
   setMouseTracking(true);
 
-  interactionState().setDefaultStatusTip(m_fullBleed ? tr("Full bleed page uses the page box as output.")
-                                                     : tr("Resize margins by dragging any of the solid lines."));
+  if (m_fullBleed) {
+    interactionState().setDefaultStatusTip(tr("Full bleed page uses the page box as output."));
+  } else if (m_paperFitActive) {
+    interactionState().setDefaultStatusTip(
+        tr("Content is scaled to fit the paper. Set the paper and its margins in the side panel."));
+  } else {
+    interactionState().setDefaultStatusTip(tr("Resize margins by dragging any of the solid lines."));
+  }
 
   // Setup interaction stuff.
   static const int masks_by_edge[] = {TOP, RIGHT, BOTTOM, LEFT};
@@ -123,11 +131,11 @@ ImageView::ImageView(const std::shared_ptr<Settings>& settings,
     m_middleEdgeHandlers[i].setProximityCursor(edgeCursor);
     m_middleEdgeHandlers[i].setInteractionCursor(edgeCursor);
 
-    if (!m_fullBleed && isShowingMiddleRectEnabled()) {
+    if (!m_fullBleed && !m_paperFitActive && isShowingMiddleRectEnabled()) {
       makeLastFollower(m_middleCornerHandlers[i]);
       makeLastFollower(m_middleEdgeHandlers[i]);
     }
-    if (!m_fullBleed && !m_nullContentRect) {
+    if (!m_fullBleed && !m_paperFitActive && !m_nullContentRect) {
       makeLastFollower(m_innerCornerHandlers[i]);
       makeLastFollower(m_innerEdgeHandlers[i]);
     }
@@ -148,7 +156,7 @@ ImageView::ImageView(const std::shared_ptr<Settings>& settings,
     Qt::CursorShape cursor = Qt::DragMoveCursor;
     m_innerRectAreaHandler.setProximityCursor(cursor);
     m_innerRectAreaHandler.setInteractionCursor(cursor);
-    if (!m_fullBleed) {
+    if (!m_fullBleed && !m_paperFitActive) {
       makeLastFollower(m_innerRectAreaHandler);
     }
   }
@@ -522,6 +530,14 @@ void ImageView::recalcBoxesAndFit(const Margins& marginsMm) {
   const QTransform virtToMm(virtualToImage() * m_pixelsToMmXform);
   const QTransform mmToVirt(m_mmToPixelsXform * imageToVirtual());
 
+  if (m_paperFitActive) {
+    recalcPaperFitBoxes();
+    updateTransformAndFixFocalPoint(
+        ImagePresentation(imageToVirtual(), m_xform.resultingPreCropArea().intersected(m_outerRect), m_outerRect),
+        CENTER_IF_FITS);
+    return;
+  }
+
   QPolygonF polyMm(virtToMm.map(m_innerRect));
   Utils::extendPolyRectWithMargins(polyMm, marginsMm);
 
@@ -614,6 +630,10 @@ void ImageView::recalcOuterRect() {
     updatePhysSize();
     return;
   }
+  if (m_paperFitActive) {
+    recalcPaperFitBoxes();
+    return;
+  }
 
   const QTransform virtToMm(virtualToImage() * m_pixelsToMmXform);
   const QTransform mmToVirt(m_mmToPixelsXform * imageToVirtual());
@@ -631,6 +651,23 @@ void ImageView::recalcOuterRect() {
   updatePhysSize();
 
   forceInscribeGuides();
+}
+
+/**
+ * \brief Fit-to-paper: m_middleRect is content + paper margins and
+ *        m_outerRect is the paper, both shrunk by the fit scale.
+ */
+void ImageView::recalcPaperFitBoxes() {
+  const QTransform virtToMm(virtualToImage() * m_pixelsToMmXform);
+  const QTransform mmToVirt(m_mmToPixelsXform * imageToVirtual());
+
+  QPolygonF polyMm(virtToMm.map(m_innerRect));
+  QPolygonF middlePolyMm;
+  m_paperFitScale = Utils::extendPolyMmToPaper(polyMm, m_paperFit, m_alignment, &middlePolyMm);
+
+  m_middleRect = mmToVirt.map(middlePolyMm).boundingRect();
+  m_outerRect = mmToVirt.map(polyMm).boundingRect();
+  updatePhysSize();
 }
 
 QSizeF ImageView::origRectToSizeMM(const QRectF& rect) const {
@@ -666,7 +703,8 @@ void ImageView::invalidateThumbnails(const AggregateSizeChanged aggSizeChanged) 
 
 void ImageView::updatePhysSize() {
   if (m_outerRect.isValid()) {
-    infoProvider().setPhysSize(m_outerRect.size());
+    // Fit-to-paper pages are enlarged on output; report the paper size.
+    infoProvider().setPhysSize(m_paperFitActive ? m_outerRect.size() * m_paperFitScale : m_outerRect.size());
   } else {
     ImageViewBase::updatePhysSize();
   }

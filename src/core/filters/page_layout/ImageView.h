@@ -25,6 +25,7 @@
 #include "InteractionHandler.h"
 #include "ObjectDragHandler.h"
 #include "PageId.h"
+#include "PaperFit.h"
 #include "ZoomHandler.h"
 
 class Margins;
@@ -124,6 +125,8 @@ class ImageView : public ImageViewBase, private InteractionHandler {
   void dragFinished();
 
   void recalcBoxesAndFit(const Margins& marginsMm);
+
+  void recalcPaperFitBoxes();
 
   void updatePresentationTransform(FitMode fitMode);
 
@@ -265,6 +268,11 @@ class ImageView : public ImageViewBase, private InteractionHandler {
   bool m_leftRightLinked;
   bool m_topBottomLinked;
   bool m_fullBleed;
+
+  /** Fit-to-paper: the page is the paper, margins aren't draggable. */
+  bool m_paperFitActive;
+  PaperFit m_paperFit;
+  double m_paperFitScale = 1.0;
 
   /** Guides settings. */
   std::unordered_map<int, Guide> m_guides;

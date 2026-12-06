@@ -15,6 +15,7 @@ class Dpi;
 namespace page_layout {
 class Alignment;
 class Params;
+class PaperFit;
 
 class Utils {
  public:
@@ -75,7 +76,21 @@ class Utils {
   static QPolygonF calcPageRectPhys(const ImageTransformation& xform,
                                     const QPolygonF& contentRectPhys,
                                     const Params& params,
-                                    const QSizeF& aggregateHardSizeMm);
+                                    const QSizeF& aggregateHardSizeMm,
+                                    double* postScaleFactor = nullptr);
+
+  /**
+   * \brief Extends a content polygon (in millimetres) to a fit-to-paper page.
+   *
+   * \param polyMm On input, the content rectangle as a polygon in physical
+   *        millimetres.  On output, the page rectangle: paper size / scale.
+   * \param middlePolyMm If not null, receives content + paper margins / scale.
+   * \return The scale factor that maps physical millimetres to paper millimetres.
+   */
+  static double extendPolyMmToPaper(QPolygonF& polyMm,
+                                    const PaperFit& paperFit,
+                                    const Alignment& alignment,
+                                    QPolygonF* middlePolyMm = nullptr);
 
   static QPolygonF shiftToRoundedOrigin(const QPolygonF& poly);
 

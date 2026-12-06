@@ -161,13 +161,15 @@ DefaultParams::PageLayoutParams::PageLayoutParams() : m_hardMargins(10, 5, 10, 5
 DefaultParams::PageLayoutParams::PageLayoutParams(const QDomElement& el)
     : m_hardMargins(el.namedItem("hardMargins").toElement()),
       m_alignment(el.namedItem("alignment").toElement()),
-      m_autoMargins(el.attribute("autoMargins") == "1") {}
+      m_autoMargins(el.attribute("autoMargins") == "1"),
+      m_paperFit(el.namedItem("paperFit").toElement()) {}
 
 QDomElement DefaultParams::PageLayoutParams::toXml(QDomDocument& doc, const QString& name) const {
   QDomElement el(doc.createElement(name));
   el.appendChild(m_hardMargins.toXml(doc, "hardMargins"));
   el.appendChild(m_alignment.toXml(doc, "alignment"));
   el.setAttribute("autoMargins", m_autoMargins ? "1" : "0");
+  el.appendChild(m_paperFit.toXml(doc, "paperFit"));
   return el;
 }
 

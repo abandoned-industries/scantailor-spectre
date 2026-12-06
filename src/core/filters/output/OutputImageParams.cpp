@@ -43,7 +43,8 @@ OutputImageParams::OutputImageParams(const QSize& outImageSize,
       m_outputProcessingParams(outputProcessingParams),
       m_blackOnWhite(isBlackOnWhite),
       m_forceWhiteBalance(forceWhiteBalance),
-      m_manualWhiteBalanceColor(manualWhiteBalanceColor) {
+      m_manualWhiteBalanceColor(manualWhiteBalanceColor),
+      m_postScaleFactor(xform.postScaleFactor()) {
   // For historical reasons, we disregard post-cropping and post-scaling here.
   xform.setPostCropArea(QPolygonF());  // Resets post-scale as well.
   m_partialXform = xform.transform();
@@ -66,7 +67,12 @@ OutputImageParams::OutputImageParams(const QDomElement& el)
       m_outputProcessingParams(el.namedItem("processing-params").toElement()),
       m_blackOnWhite(el.attribute("blackOnWhite") == "1"),
       m_forceWhiteBalance(el.attribute("forceWhiteBalance") == "1"),
-      m_manualWhiteBalanceColor(el.attribute("manualWhiteBalanceColor")) {}
+      m_manualWhiteBalanceColor(el.attribute("manualWhiteBalanceColor")),
+      m_postScaleFactor(el.attribute("postScaleFactor", "1").toDouble()) {
+  if (!(m_postScaleFactor > 0.0)) {
+    m_postScaleFactor = 1.0;
+  }
+}
 
 QDomElement OutputImageParams::toXml(QDomDocument& doc, const QString& name) const {
   XmlMarshaller marshaller(doc);
@@ -88,6 +94,9 @@ QDomElement OutputImageParams::toXml(QDomDocument& doc, const QString& name) con
   el.appendChild(m_outputProcessingParams.toXml(doc, "processing-params"));
   el.setAttribute("blackOnWhite", m_blackOnWhite ? "1" : "0");
   el.setAttribute("forceWhiteBalance", m_forceWhiteBalance ? "1" : "0");
+  if (m_postScaleFactor != 1.0) {
+    el.setAttribute("postScaleFactor", Utils::doubleToString(m_postScaleFactor));
+  }
   if (m_manualWhiteBalanceColor.isValid()) {
     el.setAttribute("manualWhiteBalanceColor", m_manualWhiteBalanceColor.name());
   }
@@ -116,6 +125,10 @@ bool OutputImageParams::matches(const OutputImageParams& other) const {
   }
 
   if (m_dpi != other.m_dpi) {
+    return false;
+  }
+
+  if (std::abs(m_postScaleFactor - other.m_postScaleFactor) > 1e-6) {
     return false;
   }
 

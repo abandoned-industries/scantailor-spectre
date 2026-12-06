@@ -159,6 +159,9 @@ class OutputImageParams {
 
   /** Manual white balance color (if picked by user) */
   QColor m_manualWhiteBalanceColor;
+
+  /** Fit-to-paper enlargement, see ImageTransformation::setPostScaleFactor(). */
+  double m_postScaleFactor = 1.0;
 };
 
 

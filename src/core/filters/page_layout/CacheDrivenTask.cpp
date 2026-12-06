@@ -56,11 +56,13 @@ void CacheDrivenTask::process(const PageInfo& pageInfo,
 
   const QRectF adaptedContentRect(Utils::adaptContentRect(xform, layoutContentRect));
   const QPolygonF contentRectPhys(xform.transformBack().map(adaptedContentRect));
-  const QPolygonF pageRectPhys(
-      Utils::calcPageRectPhys(xform, contentRectPhys, newParams, m_settings->getAggregateHardSizeMM()));
+  double postScaleFactor = 1.0;
+  const QPolygonF pageRectPhys(Utils::calcPageRectPhys(xform, contentRectPhys, newParams,
+                                                       m_settings->getAggregateHardSizeMM(), &postScaleFactor));
 
   ImageTransformation newXform(xform);
   newXform.setPostCropArea(Utils::shiftToRoundedOrigin(newXform.transform().map(pageRectPhys)));
+  newXform.setPostScaleFactor(postScaleFactor);
 
   if (m_nextTask) {
     m_nextTask->process(pageInfo, collector, newXform, contentRectPhys);

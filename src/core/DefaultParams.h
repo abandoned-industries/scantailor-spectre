@@ -11,6 +11,7 @@
 #include <filters/output/DewarpingOptions.h>
 #include <filters/output/PictureShapeOptions.h>
 #include <filters/page_layout/Alignment.h>
+#include <filters/page_layout/PaperFit.h>
 #include <filters/page_split/LayoutType.h>
 #include <filters/finalize/Settings.h>
 
@@ -180,10 +181,15 @@ class DefaultParams {
 
     void setAutoMargins(bool autoMargins);
 
+    const page_layout::PaperFit& getPaperFit() const { return m_paperFit; }
+
+    void setPaperFit(const page_layout::PaperFit& paperFit) { m_paperFit = paperFit; }
+
    private:
     Margins m_hardMargins;
     page_layout::Alignment m_alignment;
     bool m_autoMargins;
+    page_layout::PaperFit m_paperFit;
   };
 
   class OutputParams {

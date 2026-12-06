@@ -9,6 +9,7 @@
 
 #include "Alignment.h"
 #include "Margins.h"
+#include "PaperFit.h"
 
 class QDomDocument;
 class QDomElement;
@@ -24,7 +25,8 @@ class Params {
          const QSizeF& contentSizeMm,
          const Alignment& alignment,
          bool autoMargins,
-         bool fullBleed);
+         bool fullBleed,
+         const PaperFit& paperFit = PaperFit());
 
   explicit Params(const QDomElement& el);
 
@@ -42,6 +44,11 @@ class Params {
 
   bool isFullBleed() const;
 
+  const PaperFit& paperFit() const { return m_paperFit; }
+
+  /** Fit-to-paper is active (full bleed takes precedence). */
+  bool isPaperFitActive() const { return !m_fullBleed && m_paperFit.isEnabled(); }
+
   QDomElement toXml(QDomDocument& doc, const QString& name) const;
 
  private:
@@ -52,6 +59,7 @@ class Params {
   Alignment m_alignment;
   bool m_autoMargins;
   bool m_fullBleed;
+  PaperFit m_paperFit;
 };
 
 

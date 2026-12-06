@@ -17,6 +17,10 @@
 #include "OrthogonalRotation.h"
 #include "ui_DefaultParamsDialog.h"
 
+namespace page_layout {
+class PaperFitWidget;
+}
+
 class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   Q_OBJECT
  public:
@@ -170,6 +174,7 @@ class DefaultParamsDialog : public QDialog, private Ui::DefaultParamsDialog {
   std::set<QString> m_reservedProfileNames;
 
   ConnectionManager m_connectionManager;
+  page_layout::PaperFitWidget* m_paperFitWidget = nullptr;
 };
 
 

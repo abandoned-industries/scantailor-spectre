@@ -19,6 +19,7 @@
 #include "filters/output/Params.h"
 #include "filters/output/Settings.h"
 #include "filters/page_layout/Alignment.h"
+#include "filters/page_layout/PaperFit.h"
 #include "filters/page_layout/Params.h"
 #include "filters/page_layout/Settings.h"
 #include "filters/page_layout/Utils.h"
@@ -53,13 +54,15 @@ RenderedPage renderPage(const FilterData& data,
       page_layout::Utils::adaptContentRect(data.xform(), contentRect));
   const QPolygonF contentRectPhys(
       data.xform().transformBack().map(adaptedContentRect));
+  double postScaleFactor = 1.0;
   const QPolygonF pageRectPhys(page_layout::Utils::calcPageRectPhys(
       data.xform(), contentRectPhys, *layoutParams,
-      layoutSettings.getAggregateHardSizeMM()));
+      layoutSettings.getAggregateHardSizeMM(), &postScaleFactor));
 
   ImageTransformation outputXform(data.xform());
   outputXform.setPostCropArea(page_layout::Utils::shiftToRoundedOrigin(
       outputXform.transform().map(pageRectPhys)));
+  outputXform.setPostScaleFactor(postScaleFactor);
   outputXform.postScaleToDpi(Dpi(300, 300));
 
   auto outputSettings = std::make_shared<output::Settings>();
@@ -250,6 +253,113 @@ BOOST_AUTO_TEST_CASE(output_render_version_invalidates_legacy_cache) {
   currentElement.removeAttribute(QStringLiteral("renderVersion"));
   const output::OutputImageParams legacy(currentElement);
   BOOST_CHECK(!current.matches(legacy));
+}
+
+BOOST_AUTO_TEST_CASE(fit_to_paper_renders_exact_a4_page_with_scaled_content) {
+  const FilterData data(makeData(QSize(1000, 1400)));
+  const PageId pageId(ImageId(QStringLiteral("paper-fit"), 1));
+  const QRectF page(data.xform().resultingRect());
+  // 200 x 300 px at 300 dpi = 16.93 x 25.4 mm.
+  const QRectF content(300, 400, 200, 300);
+
+  page_layout::PaperFit paperFit;
+  paperFit.setEnabled(true);
+  paperFit.setPaper(page_layout::PaperFit::A4);
+  paperFit.setMarginsMM(Margins(10.0, 10.0, 10.0, 10.0));
+  paperFit.setMaxScale(20.0);
+
+  page_layout::Settings layoutSettings;
+  layoutSettings.setPageParams(
+      pageId, page_layout::Params(Margins(5, 5, 5, 5), page, content,
+                                  page_layout::Utils::calcRectSizeMM(data.xform(), content),
+                                  page_layout::Alignment(page_layout::Alignment::TOP, page_layout::Alignment::HCENTER),
+                                  false, false, paperFit));
+
+  const RenderedPage rendered(renderPage(data, pageId, content, layoutSettings));
+
+  // A4 at 300 dpi is 2480 x 3508 px, and the image is still tagged 300 dpi,
+  // so a PDF built from it gets an A4 page.
+  BOOST_CHECK_SMALL(rendered.image.width() - 2480, 3);
+  BOOST_CHECK_SMALL(rendered.image.height() - 3508, 3);
+  BOOST_CHECK_SMALL(rendered.image.dotsPerMeterX() - 11811, 2);
+
+  // Height limits the scale: content fills 297 - 20 = 277 mm = 3272 px,
+  // starting at the 10 mm (118 px) top margin, centred horizontally.
+  BOOST_CHECK_SMALL(rendered.contentRect.height() - 3272, 4);
+  BOOST_CHECK_SMALL(rendered.contentRect.top() - 118, 7);
+  const int leftGap = rendered.contentRect.left();
+  const int rightGap = rendered.image.width() - (rendered.contentRect.left() + rendered.contentRect.width());
+  // The page origin is rounded to whole source pixels before scaling, so the
+  // content may sit up to half a source pixel (~5.5 px at this scale) off.
+  BOOST_CHECK_SMALL(leftGap - rightGap, 12);
+}
+
+BOOST_AUTO_TEST_CASE(paper_fit_scale_honours_limits_and_orientation) {
+  page_layout::PaperFit paperFit;
+  paperFit.setPaper(page_layout::PaperFit::A4);
+  paperFit.setMarginsMM(Margins(0, 0, 0, 0));
+
+  // Width-limited portrait: 105 mm wide content doubles to 210 mm.
+  BOOST_CHECK_CLOSE(paperFit.calcScale(QSizeF(105, 120)), 2.0, 1e-6);
+
+  // Wide content picks landscape under AUTO.
+  BOOST_CHECK(paperFit.resolvedPaperSizeMM(QSizeF(200, 100)) == QSizeF(297, 210));
+  paperFit.setOrientation(page_layout::PaperFit::PORTRAIT);
+  BOOST_CHECK(paperFit.resolvedPaperSizeMM(QSizeF(200, 100)) == QSizeF(210, 297));
+
+  // Enlargement is capped.
+  paperFit.setMaxScale(3.0);
+  BOOST_CHECK_CLOSE(paperFit.calcScale(QSizeF(10, 10)), 3.0, 1e-6);
+
+  // Oversized content shrinks only when allowed.
+  BOOST_CHECK_CLOSE(paperFit.calcScale(QSizeF(420, 297)), 0.5, 1e-6);
+  paperFit.setShrinkAllowed(false);
+  BOOST_CHECK_CLOSE(paperFit.calcScale(QSizeF(420, 297)), 1.0, 1e-6);
+}
+
+BOOST_AUTO_TEST_CASE(paper_fit_survives_project_xml_and_defaults_off_for_old_projects) {
+  page_layout::PaperFit paperFit;
+  paperFit.setEnabled(true);
+  paperFit.setPaper(page_layout::PaperFit::CUSTOM);
+  paperFit.setCustomSizeMM(QSizeF(150, 220));
+  paperFit.setOrientation(page_layout::PaperFit::LANDSCAPE);
+  paperFit.setMarginsMM(Margins(1, 2, 3, 4));
+  paperFit.setShrinkAllowed(false);
+  paperFit.setMaxScale(2.5);
+  const page_layout::Params params(Margins(), QRectF(0, 0, 10, 10), QRectF(1, 1, 5, 5), QSizeF(5, 5),
+                                   page_layout::Alignment(), false, false, paperFit);
+
+  QDomDocument doc;
+  const QDomElement el(params.toXml(doc, QStringLiteral("params")));
+  const page_layout::Params roundTrip(el);
+  BOOST_CHECK(roundTrip.paperFit() == paperFit);
+  BOOST_CHECK(roundTrip.isPaperFitActive());
+
+  QDomElement legacyEl(el.cloneNode(true).toElement());
+  legacyEl.removeChild(legacyEl.namedItem(QStringLiteral("paperFit")));
+  const page_layout::Params legacy(legacyEl);
+  BOOST_CHECK(!legacy.paperFit().isEnabled());
+  BOOST_CHECK(!legacy.isPaperFitActive());
+}
+
+BOOST_AUTO_TEST_CASE(output_cache_invalidated_by_paper_fit_scale) {
+  const QSize imageSize(1000, 1400);
+  ImageTransformation xform(QRectF(QPointF(0, 0), imageSize), Dpi(300, 300));
+  ImageTransformation scaledXform(xform);
+  scaledXform.setPostScaleFactor(1.5);
+  auto makeParams = [&](const ImageTransformation& x) {
+    return output::OutputImageParams(
+        imageSize, QRect(QPoint(0, 0), imageSize), x, Dpi(300, 300), output::ColorParams(),
+        output::SplittingOptions(), output::DewarpingOptions(), dewarping::DistortionModel(),
+        output::DepthPerception(), 0.0, output::PictureShapeOptions(), output::OutputProcessingParams(), true);
+  };
+  const output::OutputImageParams plain(makeParams(xform));
+  const output::OutputImageParams scaled(makeParams(scaledXform));
+  BOOST_CHECK(!plain.matches(scaled));
+
+  QDomDocument doc;
+  const output::OutputImageParams roundTrip(scaled.toXml(doc, QStringLiteral("p")));
+  BOOST_CHECK(scaled.matches(roundTrip));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

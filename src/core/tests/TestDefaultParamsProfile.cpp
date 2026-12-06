@@ -56,9 +56,16 @@ DefaultParams buildNonDefaultParams() {
   exportParams.setGrayscaleCompressionEnabled(true);
   exportParams.setQuality(PdfExporter::Quality::High);
 
+  DefaultParams::PageLayoutParams pageLayoutParams;
+  page_layout::PaperFit paperFit;
+  paperFit.setEnabled(true);
+  paperFit.setPaper(page_layout::PaperFit::B5);
+  paperFit.setMarginsMM(Margins(12, 15, 12, 18));
+  pageLayoutParams.setPaperFit(paperFit);
+
   return DefaultParams(DefaultParams::FixOrientationParams(), DefaultParams::DeskewParams(),
-                       DefaultParams::PageSplitParams(), pageBoxParams, selectContentParams,
-                       DefaultParams::PageLayoutParams(), finalizeParams, outputParams, ocrParams, exportParams);
+                       DefaultParams::PageSplitParams(), pageBoxParams, selectContentParams, pageLayoutParams,
+                       finalizeParams, outputParams, ocrParams, exportParams);
 }
 }  // namespace
 
@@ -78,6 +85,12 @@ BOOST_AUTO_TEST_CASE(every_section_survives_a_profile_round_trip) {
   const std::unique_ptr<DefaultParams> loaded = profileManager.readProfile("Custom", &status);
   BOOST_REQUIRE_EQUAL(status, DefaultParamsProfileManager::SUCCESS);
   BOOST_REQUIRE(loaded != nullptr);
+
+  const page_layout::PaperFit& paperFit = loaded->getPageLayoutParams().getPaperFit();
+  BOOST_CHECK(paperFit.isEnabled());
+  BOOST_CHECK(paperFit.paper() == page_layout::PaperFit::B5);
+  BOOST_CHECK_EQUAL(paperFit.marginsMM().top(), 15);
+  BOOST_CHECK_EQUAL(paperFit.marginsMM().bottom(), 18);
 
   const DefaultParams::PageBoxParams& pageBox = loaded->getPageBoxParams();
   BOOST_CHECK_EQUAL(pageBox.getPageRectSize().width(), 148);
