@@ -378,6 +378,32 @@ void OptionsWidget::paperFitChanged() {
   emit reloadRequested();
 }
 
+void OptionsWidget::paperFitMarginsSetExternally(const Margins& paperMarginsMm) {
+  auto block = m_connectionManager.getScopedBlock();
+  PaperFit shown(m_paperFitWidget->paperFit());
+  shown.setMarginsMM(paperMarginsMm);
+  m_paperFitWidget->setPaperFit(shown);
+}
+
+void OptionsWidget::paperFitSetExternally(const PaperFit& paperFit) {
+  {
+    auto block = m_connectionManager.getScopedBlock();
+    m_paperFit = paperFit;
+    m_paperFitWidget->setPaperFit(m_paperFit);
+  }
+
+  const std::set<PageId> selectedPages = m_pageSelectionAccessor.selectedPages();
+  if (selectedPages.size() > 1 && selectedPages.find(m_pageId) != selectedPages.end()) {
+    for (const PageId& pageId : selectedPages) {
+      if (pageId != m_pageId) {
+        m_settings->setPagePaperFit(pageId, m_paperFit);
+      }
+    }
+    emit invalidateAllThumbnails();
+  }
+  updatePaperFitScaleInfo();
+}
+
 void OptionsWidget::updatePaperFitScaleInfo() {
   const std::unique_ptr<Params> params(m_settings->getPageParams(m_pageId));
   if (!params || m_fullBleed || !m_paperFit.isEnabled() || params->contentSizeMM().isEmpty()) {

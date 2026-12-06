@@ -157,5 +157,8 @@ void Task::UiUpdater::updateUI(FilterUiInterface* ui) {
   QObject::connect(optWidget, SIGNAL(alignmentChanged(const Alignment&)), view,
                    SLOT(alignmentChanged(const Alignment&)));
   QObject::connect(optWidget, SIGNAL(aggregateHardSizeChanged()), view, SLOT(aggregateHardSizeChanged()));
+  QObject::connect(view, &ImageView::paperFitMarginsSetLocally, optWidget,
+                   &OptionsWidget::paperFitMarginsSetExternally);
+  QObject::connect(view, &ImageView::paperFitSetLocally, optWidget, &OptionsWidget::paperFitSetExternally);
 }  // Task::UiUpdater::updateUI
 }  // namespace page_layout

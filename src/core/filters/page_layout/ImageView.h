@@ -56,7 +56,15 @@ class ImageView : public ImageViewBase, private InteractionHandler {
 
   void marginsSetLocally(const Margins& marginsMm);
 
+  /** Fit-to-paper margins changed by a drag that is still going on. */
+  void paperFitMarginsSetLocally(const Margins& paperMarginsMm);
+
+  /** A fit-to-paper margins drag finished; settings already hold the result. */
+  void paperFitSetLocally(const PaperFit& paperFit);
+
  public slots:
+
+  void paperFitSetExternally(const PaperFit& paperFit);
 
   void marginsSetExternally(const Margins& marginsMm);
 
@@ -94,6 +102,9 @@ class ImageView : public ImageViewBase, private InteractionHandler {
      */
     QRectF middleWidgetRect;
 
+    /** Fit-to-paper scale when the drag started. */
+    double paperFitScale = 1.0;
+
     /**
      * Mouse pointer position in widget coordinates.
      */
@@ -127,6 +138,8 @@ class ImageView : public ImageViewBase, private InteractionHandler {
   void recalcBoxesAndFit(const Margins& marginsMm);
 
   void recalcPaperFitBoxes();
+
+  Margins physToPaperMarginsMM(const Margins& physMarginsMm, double scale) const;
 
   void updatePresentationTransform(FitMode fitMode);
 

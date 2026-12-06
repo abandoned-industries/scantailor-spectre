@@ -67,6 +67,12 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
 
   void marginsSetExternally(const Margins& marginsMm);
 
+  /** Live update from a fit-to-paper margins drag in the image view. */
+  void paperFitMarginsSetExternally(const Margins& paperMarginsMm);
+
+  /** A fit-to-paper margins drag finished in the image view. */
+  void paperFitSetExternally(const PaperFit& paperFit);
+
  private slots:
 
   void horMarginsChanged(double val);
