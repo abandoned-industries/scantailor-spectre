@@ -22,6 +22,7 @@
 #include "ui_OptionsWidget.h"
 
 class QCheckBox;
+class QPushButton;
 class QToolButton;
 class ProjectPages;
 
@@ -105,6 +106,10 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
 
   void applyAlignment(const std::set<PageId>& pages);
 
+  void showApplyPaperFitDialog();
+
+  void applyPaperFit(const std::set<PageId>& pages);
+
  private:
   using AlignmentByButton = std::unordered_map<QToolButton*, Alignment>;
 
@@ -151,6 +156,7 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
   QCheckBox* m_fullBleedCB;
   PaperFit m_paperFit;
   PaperFitWidget* m_paperFitWidget;
+  QPushButton* m_applyPaperFitBtn;
   QButtonGroup* m_alignmentButtonGroup;
 
   ConnectionManager m_connectionManager;

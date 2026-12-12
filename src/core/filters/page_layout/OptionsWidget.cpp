@@ -7,6 +7,8 @@
 #include <core/IconProvider.h>
 
 #include <QCheckBox>
+#include <QHBoxLayout>
+#include <QPushButton>
 #include <QSettings>
 #include <utility>
 
@@ -27,6 +29,7 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings, const PageSelec
       m_fullBleed(false),
       m_fullBleedCB(nullptr),
       m_paperFitWidget(nullptr),
+      m_applyPaperFitBtn(nullptr),
       m_connectionManager(std::bind(&OptionsWidget::setupUiConnections, this)) {
   {
     QSettings appSettings;
@@ -42,6 +45,15 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings, const PageSelec
 
   m_paperFitWidget = new PaperFitWidget(this);
   verticalLayout_4->insertWidget(1, m_paperFitWidget);
+
+  // Outside the group box, so that "off" can be applied to other pages too.
+  m_applyPaperFitBtn = new QPushButton(tr("Apply to…"), this);
+  m_applyPaperFitBtn->setToolTip(tr("Apply the fit content to paper settings to other pages."));
+  auto* applyPaperFitLayout = new QHBoxLayout();
+  applyPaperFitLayout->addStretch();
+  applyPaperFitLayout->addWidget(m_applyPaperFitBtn);
+  applyPaperFitLayout->addStretch();
+  verticalLayout_4->insertLayout(2, applyPaperFitLayout);
   applyAlignmentBtn->hide();
 
   setupIcons();
@@ -492,6 +504,31 @@ void OptionsWidget::applyAlignment(const std::set<PageId>& pages) {
   }
 }
 
+void OptionsWidget::showApplyPaperFitDialog() {
+  auto* dialog = new ApplyDialog(this, m_pageId, m_pageSelectionAccessor);
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->setWindowTitle(tr("Apply Fit Content to Paper"));
+  connect(dialog, SIGNAL(accepted(const std::set<PageId>&)), this, SLOT(applyPaperFit(const std::set<PageId>&)));
+  dialog->show();
+}
+
+void OptionsWidget::applyPaperFit(const std::set<PageId>& pages) {
+  if (pages.empty()) {
+    return;
+  }
+
+  for (const PageId& pageId : pages) {
+    if (pageId == m_pageId) {
+      continue;
+    }
+
+    m_settings->setPagePaperFit(pageId, m_paperFit);
+  }
+
+  emit aggregateHardSizeChanged();
+  emit invalidateAllThumbnails();
+}
+
 void OptionsWidget::updateMarginsDisplay() {
   auto block = m_connectionManager.getScopedBlock();
 
@@ -539,6 +576,7 @@ void OptionsWidget::updateMarginsControlsEnabled() {
   // Fit-to-paper has its own margins, in millimetres on the paper.
   autoMargins->setEnabled(!m_fullBleed && !paperFit);
   m_paperFitWidget->setEnabled(!m_fullBleed);
+  m_applyPaperFitBtn->setEnabled(!m_fullBleed);
   topMarginSpinBox->setEnabled(enabled);
   bottomMarginSpinBox->setEnabled(enabled);
   leftMarginSpinBox->setEnabled(enabled);
@@ -562,6 +600,7 @@ void OptionsWidget::setupUiConnections() {
   CONNECT(topBottomLink, SIGNAL(clicked()), this, SLOT(topBottomLinkClicked()));
   CONNECT(leftRightLink, SIGNAL(clicked()), this, SLOT(leftRightLinkClicked()));
   CONNECT(applyMarginsBtn, SIGNAL(clicked()), this, SLOT(showApplyPageLayoutDialog()));
+  CONNECT(m_applyPaperFitBtn, SIGNAL(clicked()), this, SLOT(showApplyPaperFitDialog()));
   CONNECT(alignWithOthersCB, SIGNAL(toggled(bool)), this, SLOT(alignWithOthersToggled()));
   for (const auto& kv : m_alignmentByButton) {
     CONNECT(kv.first, SIGNAL(clicked()), this, SLOT(alignmentButtonClicked()));
