@@ -10,3 +10,5 @@ pizza/cache/thumbs/
 pizza/originals/*.pdf
 trace.trace/
 local.env
+zotero-plugin/node_modules/
+zotero-plugin/dist/
