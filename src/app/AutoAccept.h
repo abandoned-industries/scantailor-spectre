@@ -17,7 +17,9 @@ namespace auto_accept {
 
 void autoAcceptPageSplit(StageSequence& stages, ProjectPages& pages, BatchSummaries& summaries);
 
-void autoSetDeskewZero(StageSequence& stages, ProjectPages& pages, PageView currentView);
+// Pins every page to manual zero unless the default parameters ask for
+// automatic deskew, in which case the detected angles are left alone.
+void autoApplyDeskewPolicy(StageSequence& stages, ProjectPages& pages, PageView currentView);
 
 void autoAcceptContentOutliers(StageSequence& stages, ProjectPages& pages, PageView currentView, BatchSummaries& summaries);
 

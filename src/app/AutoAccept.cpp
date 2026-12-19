@@ -9,6 +9,8 @@
 
 #include "AutoManualMode.h"
 #include "BatchSummaries.h"
+#include "DefaultParams.h"
+#include "DefaultParamsProvider.h"
 #include "PageSequence.h"
 #include "ProjectPages.h"
 #include "StageSequence.h"
@@ -57,9 +59,17 @@ void autoAcceptPageSplit(StageSequence& stages, ProjectPages& pages_, BatchSumma
     summaries.forceSinglePageForImages(splitIds);
 }
 
-void autoSetDeskewZero(StageSequence& stages, ProjectPages& pages_, PageView currentView) {
+void autoApplyDeskewPolicy(StageSequence& stages, ProjectPages& pages_, PageView currentView) {
   auto settings = stages.deskewFilter()->settings();
   if (!settings) return;
+
+  // Auto Process used to pin every page to manual zero, which threw away the
+  // angle the Deskew stage had just measured. Honour what the defaults ask for
+  // instead: a manual default still means zero for the whole book, an automatic
+  // one now means the detected angle actually gets applied.
+  if (DefaultParamsProvider::getInstance().getParams().getDeskewParams().getMode() == MODE_AUTO) {
+    return;
+  }
 
   const PageSequence pages = pages_.toPageSequence(currentView);
   std::set<PageId> pageIds;

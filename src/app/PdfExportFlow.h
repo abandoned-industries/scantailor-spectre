@@ -42,6 +42,13 @@ class PdfExportFlow : public QObject {
 
   void exportToPdfFromFilter();
 
+  /**
+   * Writes the processed pages to \p outputPath without showing any dialog,
+   * using the Export stage's settings. On failure \p errorMessage, when given,
+   * receives a printable reason.
+   */
+  bool exportHeadless(const QString& outputPath, QString* errorMessage = nullptr);
+
  private:
   PdfExportFlowContext& m_context;
   QWidget* m_dialogParent;

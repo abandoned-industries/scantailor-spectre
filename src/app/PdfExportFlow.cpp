@@ -251,6 +251,52 @@ void PdfExportFlow::exportToPdf() {
   }
 }
 
+bool PdfExportFlow::exportHeadless(const QString& outputPath, QString* errorMessage) {
+  const auto fail = [errorMessage](const QString& message) {
+    if (errorMessage) {
+      *errorMessage = message;
+    }
+    return false;
+  };
+
+  if (!m_context.isProjectLoaded()) {
+    return fail(tr("No project is loaded."));
+  }
+
+  const PageSequence pages = m_context.exportPageSequence();
+  if (pages.numPages() == 0) {
+    return fail(tr("No pages in project."));
+  }
+
+  QStringList outputFiles;
+  for (const PageInfo& pageInfo : pages) {
+    const QString filePath = m_context.outFileNameGen().filePathFor(pageInfo.id());
+    if (QFile::exists(filePath)) {
+      outputFiles.append(filePath);
+    }
+  }
+  if (outputFiles.isEmpty()) {
+    return fail(tr("No output files found. Please process the pages first."));
+  }
+  if (outputFiles.size() != static_cast<qsizetype>(pages.numPages())) {
+    qWarning().noquote() << tr("Exporting %1 of %2 pages - the rest were not processed.")
+                                .arg(outputFiles.size())
+                                .arg(static_cast<int>(pages.numPages()));
+  }
+
+  const auto& exportSettings = m_context.stages()->exportFilter()->settings();
+  const int maxDpi = exportSettings->noDpiLimit() ? 0 : exportSettings->maxDpi();
+  const BookMetadata meta = exportSettings->bookMetadata();
+  const QMap<QString, PdfExporter::OcrTextData> ocrData = ocr::collectOcrTextData(
+      pages, m_context.outFileNameGen(), *m_context.stages()->ocrFilter()->settings());
+
+  if (!PdfExporter::exportToPdf(outputFiles, outputPath, meta.title, meta.authors, exportSettings->quality(),
+                                exportSettings->compressGrayscale(), maxDpi, ocrData)) {
+    return fail(tr("Failed to export to PDF."));
+  }
+  return true;
+}
+
 void PdfExportFlow::exportToPdfFromFilter() {
   if (!m_context.isProjectLoaded()) {
     QMessageBox::warning(m_dialogParent, tr("Export to PDF"), tr("No project is loaded."));
