@@ -50,6 +50,8 @@ ImageView::ImageView(const std::shared_ptr<Settings>& settings,
       m_leftRightLinked(optWidget.leftRightLinked()),
       m_topBottomLinked(optWidget.topBottomLinked()),
       m_fullBleed(settings->isPageFullBleed(pageId)),
+      m_paperFitActive(!m_fullBleed && settings->getPagePaperFit(pageId).isEnabled()),
+      m_paperFit(settings->getPagePaperFit(pageId)),
       m_guidesFreeIndex(0),
       m_contextMenu(new QMenu(this)),
       m_guideUnderMouse(-1),
@@ -63,8 +65,14 @@ ImageView::ImageView(const std::shared_ptr<Settings>& settings,
 
   setMouseTracking(true);
 
-  interactionState().setDefaultStatusTip(m_fullBleed ? tr("Full bleed page uses the page box as output.")
-                                                     : tr("Resize margins by dragging any of the solid lines."));
+  if (m_fullBleed) {
+    interactionState().setDefaultStatusTip(tr("Full bleed page uses the page box as output."));
+  } else if (m_paperFitActive) {
+    interactionState().setDefaultStatusTip(
+        tr("Content is scaled to fit the paper. Drag the solid outer lines to change the paper margins."));
+  } else {
+    interactionState().setDefaultStatusTip(tr("Resize margins by dragging any of the solid lines."));
+  }
 
   // Setup interaction stuff.
   static const int masks_by_edge[] = {TOP, RIGHT, BOTTOM, LEFT};
@@ -127,7 +135,7 @@ ImageView::ImageView(const std::shared_ptr<Settings>& settings,
       makeLastFollower(m_middleCornerHandlers[i]);
       makeLastFollower(m_middleEdgeHandlers[i]);
     }
-    if (!m_fullBleed && !m_nullContentRect) {
+    if (!m_fullBleed && !m_paperFitActive && !m_nullContentRect) {
       makeLastFollower(m_innerCornerHandlers[i]);
       makeLastFollower(m_innerEdgeHandlers[i]);
     }
@@ -148,7 +156,7 @@ ImageView::ImageView(const std::shared_ptr<Settings>& settings,
     Qt::CursorShape cursor = Qt::DragMoveCursor;
     m_innerRectAreaHandler.setProximityCursor(cursor);
     m_innerRectAreaHandler.setInteractionCursor(cursor);
-    if (!m_fullBleed) {
+    if (!m_fullBleed && !m_paperFitActive) {
       makeLastFollower(m_innerRectAreaHandler);
     }
   }
@@ -251,8 +259,11 @@ void ImageView::onPaint(QPainter& painter, const InteractionState& interaction) 
     fgColor = QColor(0xbe, 0x5b, 0xec);
   }
 
+  // Fit-to-paper always shows the paper, aligned with others or not.
+  const bool showOuterRect = !m_alignment.isNull() || m_paperFitActive;
+
   QPainterPath outerOutline;
-  outerOutline.addPolygon(PolygonUtils::round(m_alignment.isNull() ? m_middleRect : m_outerRect));
+  outerOutline.addPolygon(PolygonUtils::round(showOuterRect ? m_outerRect : m_middleRect));
 
   QPainterPath contentOutline;
   contentOutline.addPolygon(PolygonUtils::round(m_innerRect));
@@ -279,6 +290,13 @@ void ImageView::onPaint(QPainter& painter, const InteractionState& interaction) 
   }
   if (!m_nullContentRect) {
     painter.drawRect(m_innerRect);
+  }
+
+  if (m_paperFitActive && m_alignment.isNull()) {
+    QPen paperPen(pen);
+    paperPen.setStyle(Qt::DashLine);
+    painter.setPen(paperPen);
+    painter.drawRect(m_outerRect);
   }
 
   if (!m_alignment.isNull()) {
@@ -351,6 +369,7 @@ Proximity ImageView::edgeProximity(const int edgeMask, const QRectF* box, const 
 }
 
 void ImageView::dragInitiated(const QPointF& mousePos) {
+  m_beforeResizing.paperFitScale = m_paperFitScale;
   m_beforeResizing.middleWidgetRect = virtualToWidget().mapRect(m_middleRect);
   m_beforeResizing.virtToWidget = virtualToWidget();
   m_beforeResizing.widgetToVirt = widgetToVirtual();
@@ -482,6 +501,17 @@ void ImageView::middleRectDragContinuation(const int edgeMask, const QPointF& mo
     forceNonNegativeHardMargins(m_middleRect);  // invalidates widgetRect
   }
 
+  if (m_paperFitActive) {
+    // The dragged rectangle is content + paper margins at the scale the drag
+    // started with.  Converting with that fixed scale keeps the result a pure
+    // function of the mouse position, even though new margins change the scale.
+    m_paperFit.setMarginsMM(physToPaperMarginsMM(calcHardMarginsMM(), m_beforeResizing.paperFitScale));
+    recalcPaperFitBoxes();
+    updatePresentationTransform(DONT_FIT);
+    emit paperFitMarginsSetLocally(m_paperFit.marginsMM());
+    return;
+  }
+
   m_aggregateHardSizeMM = m_settings->getAggregateHardSizeMM(m_pageId, origRectToSizeMM(m_middleRect), m_alignment);
 
   recalcOuterRect();
@@ -492,6 +522,14 @@ void ImageView::middleRectDragContinuation(const int edgeMask, const QPointF& mo
 }  // ImageView::middleRectDragContinuation
 
 void ImageView::dragFinished() {
+  if (m_paperFitActive) {
+    m_settings->setPagePaperFit(m_pageId, m_paperFit);
+    updatePresentationTransform(FIT);
+    emit paperFitSetLocally(m_paperFit);
+    emit invalidateThumbnail(m_pageId);
+    return;
+  }
+
   const AggregateSizeChanged aggSizeChanged(commitHardMargins(calcHardMarginsMM()));
 
   const QRectF extendedViewport(maxViewportRect().adjusted(-0.5, -0.5, 0.5, 0.5));
@@ -521,6 +559,14 @@ void ImageView::recalcBoxesAndFit(const Margins& marginsMm) {
 
   const QTransform virtToMm(virtualToImage() * m_pixelsToMmXform);
   const QTransform mmToVirt(m_mmToPixelsXform * imageToVirtual());
+
+  if (m_paperFitActive) {
+    recalcPaperFitBoxes();
+    updateTransformAndFixFocalPoint(
+        ImagePresentation(imageToVirtual(), m_xform.resultingPreCropArea().intersected(m_outerRect), m_outerRect),
+        CENTER_IF_FITS);
+    return;
+  }
 
   QPolygonF polyMm(virtToMm.map(m_innerRect));
   Utils::extendPolyRectWithMargins(polyMm, marginsMm);
@@ -614,6 +660,10 @@ void ImageView::recalcOuterRect() {
     updatePhysSize();
     return;
   }
+  if (m_paperFitActive) {
+    recalcPaperFitBoxes();
+    return;
+  }
 
   const QTransform virtToMm(virtualToImage() * m_pixelsToMmXform);
   const QTransform mmToVirt(m_mmToPixelsXform * imageToVirtual());
@@ -631,6 +681,60 @@ void ImageView::recalcOuterRect() {
   updatePhysSize();
 
   forceInscribeGuides();
+}
+
+/**
+ * \brief Fit-to-paper: m_middleRect is content + paper margins and
+ *        m_outerRect is the paper, both shrunk by the fit scale.
+ */
+void ImageView::recalcPaperFitBoxes() {
+  const QTransform virtToMm(virtualToImage() * m_pixelsToMmXform);
+  const QTransform mmToVirt(m_mmToPixelsXform * imageToVirtual());
+
+  QPolygonF polyMm(virtToMm.map(m_innerRect));
+  QPolygonF middlePolyMm;
+  m_paperFitScale = Utils::extendPolyMmToPaper(polyMm, m_paperFit, m_alignment, &middlePolyMm);
+
+  m_middleRect = mmToVirt.map(middlePolyMm).boundingRect();
+  m_outerRect = mmToVirt.map(polyMm).boundingRect();
+  updatePhysSize();
+}
+
+/**
+ * \brief Converts physical millimetres around the content to paper millimetres.
+ *
+ * Rounds to 0.1 mm, like the side panel, and keeps at least 10 mm of the
+ * paper free on each axis so the content never vanishes.
+ */
+Margins ImageView::physToPaperMarginsMM(const Margins& physMarginsMm, const double scale) const {
+  const QSizeF contentSizeMm(origRectToSizeMM(m_innerRect));
+  const QSizeF paperSizeMm(m_paperFit.resolvedPaperSizeMM(contentSizeMm));
+  auto round = [](double v) { return std::round(std::max(0.0, v) * 10.0) / 10.0; };
+
+  double left = round(physMarginsMm.left() * scale);
+  double right = round(physMarginsMm.right() * scale);
+  double top = round(physMarginsMm.top() * scale);
+  double bottom = round(physMarginsMm.bottom() * scale);
+
+  const double maxHor = std::max(0.0, paperSizeMm.width() - 10.0);
+  if (left + right > maxHor) {
+    const double k = maxHor / (left + right);
+    left = round(left * k);
+    right = round(right * k);
+  }
+  const double maxVer = std::max(0.0, paperSizeMm.height() - 10.0);
+  if (top + bottom > maxVer) {
+    const double k = maxVer / (top + bottom);
+    top = round(top * k);
+    bottom = round(bottom * k);
+  }
+  return Margins(left, top, right, bottom);
+}
+
+void ImageView::paperFitSetExternally(const PaperFit& paperFit) {
+  m_paperFit = paperFit;
+  recalcPaperFitBoxes();
+  updatePresentationTransform(FIT);
 }
 
 QSizeF ImageView::origRectToSizeMM(const QRectF& rect) const {
@@ -666,7 +770,8 @@ void ImageView::invalidateThumbnails(const AggregateSizeChanged aggSizeChanged) 
 
 void ImageView::updatePhysSize() {
   if (m_outerRect.isValid()) {
-    infoProvider().setPhysSize(m_outerRect.size());
+    // Fit-to-paper pages are enlarged on output; report the paper size.
+    infoProvider().setPhysSize(m_paperFitActive ? m_outerRect.size() * m_paperFitScale : m_outerRect.size());
   } else {
     ImageViewBase::updatePhysSize();
   }
@@ -1100,6 +1205,10 @@ void ImageView::enableMiddleRectInteraction(const bool state) {
 }
 
 bool ImageView::isShowingMiddleRectEnabled() const {
+  if (m_paperFitActive) {
+    // The middle rectangle carries the paper margins: always editable.
+    return true;
+  }
   return (!m_nullContentRect && m_settings->isShowingMiddleRectEnabled()) || m_alignment.isNull();
 }
 }  // namespace page_layout

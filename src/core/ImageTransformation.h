@@ -168,6 +168,18 @@ class ImageTransformation {
   void postScaleToDpi(const Dpi& dpi);
 
   /**
+   * \brief Extra enlargement applied together with post-scaling.
+   *
+   * With a factor f, postScaleToDpi(dpi) produces an image as if it were
+   * scaled to dpi * f, while the output is still tagged as dpi.  The page
+   * layout stage uses it to fit content to a sheet of paper.  Reset to 1.0
+   * by setPostCropArea().  Has no effect until postScaleToDpi() is called.
+   */
+  void setPostScaleFactor(double factor);
+
+  double postScaleFactor() const { return m_postScaleFactor; }
+
+  /**
    * \brief Returns the transformation matrix from the original
    *        to resulting image coordinates.
    */
@@ -219,6 +231,7 @@ class ImageTransformation {
   QTransform m_transform;
   QTransform m_invTransform;
   double m_postRotation;
+  double m_postScaleFactor = 1.0;
   QRectF m_origRect;
   QRectF m_resultingRect;  // Managed by update().
   QPolygonF m_preCropArea;

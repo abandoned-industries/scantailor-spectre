@@ -14,6 +14,7 @@
 #include <unordered_map>
 
 #include "Alignment.h"
+#include "PaperFit.h"
 #include "FilterOptionsWidget.h"
 #include "Margins.h"
 #include "PageId.h"
@@ -21,10 +22,13 @@
 #include "ui_OptionsWidget.h"
 
 class QCheckBox;
+class QPushButton;
 class QToolButton;
 class ProjectPages;
 
 namespace page_layout {
+class PaperFitWidget;
+
 class Settings;
 
 class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private Ui::OptionsWidget {
@@ -64,6 +68,12 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
 
   void marginsSetExternally(const Margins& marginsMm);
 
+  /** Live update from a fit-to-paper margins drag in the image view. */
+  void paperFitMarginsSetExternally(const Margins& paperMarginsMm);
+
+  /** A fit-to-paper margins drag finished in the image view. */
+  void paperFitSetExternally(const PaperFit& paperFit);
+
  private slots:
 
   void horMarginsChanged(double val);
@@ -86,6 +96,8 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
 
   void fullBleedToggled(bool checked);
 
+  void paperFitChanged();
+
   void showApplyPageLayoutDialog();
 
   void applyPageLayout(const std::set<PageId>& pages);
@@ -93,6 +105,10 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
   void applyMargins(const std::set<PageId>& pages);
 
   void applyAlignment(const std::set<PageId>& pages);
+
+  void showApplyPaperFitDialog();
+
+  void applyPaperFit(const std::set<PageId>& pages);
 
  private:
   using AlignmentByButton = std::unordered_map<QToolButton*, Alignment>;
@@ -123,6 +139,8 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
 
   void applyFullBleedToSelectedPages();
 
+  void updatePaperFitScaleInfo();
+
   std::shared_ptr<Settings> m_settings;
   PageSelectionAccessor m_pageSelectionAccessor;
   QIcon m_chainIcon;
@@ -136,6 +154,9 @@ class OptionsWidget : public FilterOptionsWidget, public UnitsListener, private 
   bool m_topBottomLinked;
   bool m_fullBleed;
   QCheckBox* m_fullBleedCB;
+  PaperFit m_paperFit;
+  PaperFitWidget* m_paperFitWidget;
+  QPushButton* m_applyPaperFitBtn;
   QButtonGroup* m_alignmentButtonGroup;
 
   ConnectionManager m_connectionManager;

@@ -12,6 +12,8 @@
 
 #include "AbstractRelinker.h"
 #include "ApplicationSettings.h"
+#include "DefaultParams.h"
+#include "DefaultParamsProvider.h"
 #include "PageSequence.h"
 #include "RelinkablePath.h"
 #include "LeptonicaDetector.h"
@@ -88,8 +90,17 @@ constexpr int kLibtiffAdobeDeflate = 8;  // COMPRESSION_ADOBE_DEFLATE
 }  // namespace
 
 Settings::Settings() {
-  // Reflect the persisted color-compression choice back into the UI-facing
-  // value so the finalize control shows what TiffWriter will actually do.
+  const DefaultParams::FinalizeParams& defaults = DefaultParamsProvider::getInstance().getParams().getFinalizeParams();
+  m_autoColorModePolicy = defaults.getAutoColorModePolicy();
+  m_autoWhiteBalance = defaults.isAutoWhiteBalanceEnabled();
+  m_midtoneThreshold = defaults.getMidtoneThreshold();
+  m_outputFormat = defaults.getOutputFormat();
+  m_jpegQuality = defaults.getJpegQuality();
+
+  // The TIFF compression is the one value that does not come from the
+  // defaults profile: TiffWriter reads the persisted color-compression key, so
+  // reflect that key back into the UI-facing value and the finalize control
+  // shows what TiffWriter will actually do.
   // Unknown or hand-edited codes keep the default display and are NOT
   // written back (writing happens only in setTiffCompression, i.e. on a user
   // action), so configurations that never touch the control keep their

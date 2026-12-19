@@ -88,10 +88,13 @@ FilterResultPtr Task::process(const TaskStatus& status,
 
   if (m_nextTask) {
     const QPolygonF contentRectPhys(data.xform().transformBack().map(adaptedContentRect));
-    const QPolygonF pageRectPhys(Utils::calcPageRectPhys(data.xform(), contentRectPhys, params, aggHardSizeAfter));
+    double postScaleFactor = 1.0;
+    const QPolygonF pageRectPhys(
+        Utils::calcPageRectPhys(data.xform(), contentRectPhys, params, aggHardSizeAfter, &postScaleFactor));
 
     ImageTransformation newXform(data.xform());
     newXform.setPostCropArea(Utils::shiftToRoundedOrigin(newXform.transform().map(pageRectPhys)));
+    newXform.setPostScaleFactor(postScaleFactor);
     return m_nextTask->process(status, FilterData(data, newXform), contentRectPhys);
   } else {
     return std::make_shared<UiUpdater>(m_filter, m_settings, m_pageId, data.origImage(), data.xform(),
@@ -154,5 +157,8 @@ void Task::UiUpdater::updateUI(FilterUiInterface* ui) {
   QObject::connect(optWidget, SIGNAL(alignmentChanged(const Alignment&)), view,
                    SLOT(alignmentChanged(const Alignment&)));
   QObject::connect(optWidget, SIGNAL(aggregateHardSizeChanged()), view, SLOT(aggregateHardSizeChanged()));
+  QObject::connect(view, &ImageView::paperFitMarginsSetLocally, optWidget,
+                   &OptionsWidget::paperFitMarginsSetExternally);
+  QObject::connect(view, &ImageView::paperFitSetLocally, optWidget, &OptionsWidget::paperFitSetExternally);
 }  // Task::UiUpdater::updateUI
 }  // namespace page_layout

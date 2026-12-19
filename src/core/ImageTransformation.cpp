@@ -84,6 +84,7 @@ void ImageTransformation::setPostRotation(const double degrees) {
 }
 
 void ImageTransformation::setPostCropArea(const QPolygonF& area) {
+  m_postScaleFactor = 1.0;
   m_postCropArea = area;
   m_postCropXform = calcCropXform(area);
   resetPostScale();
@@ -93,6 +94,12 @@ void ImageTransformation::setPostCropArea(const QPolygonF& area) {
 void ImageTransformation::postScaleToDpi(const Dpi& dpi) {
   m_postScaledDpi = dpi;
   m_postScaleXform = calcPostScaleXform(dpi);
+  update();
+}
+
+void ImageTransformation::setPostScaleFactor(const double factor) {
+  m_postScaleFactor = (factor > 0.0) ? factor : 1.0;
+  m_postScaleXform = calcPostScaleXform(m_postScaledDpi);
   update();
 }
 
@@ -140,8 +147,8 @@ QTransform ImageTransformation::calcPostScaleXform(const Dpi& targetDpi) {
   const QLineF origHorUnit(toOrig.map(horUnit));
   const QLineF origVertUnit(toOrig.map(vertUnit));
 
-  const double xscale = targetDpi.horizontal() * origHorUnit.length() / m_origDpi.horizontal();
-  const double yscale = targetDpi.vertical() * origVertUnit.length() / m_origDpi.vertical();
+  const double xscale = m_postScaleFactor * targetDpi.horizontal() * origHorUnit.length() / m_origDpi.horizontal();
+  const double yscale = m_postScaleFactor * targetDpi.vertical() * origVertUnit.length() / m_origDpi.vertical();
   QTransform xform;
   xform.scale(xscale, yscale);
   return xform;

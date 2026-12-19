@@ -7,11 +7,15 @@
 #include <core/IconProvider.h>
 
 #include <QCheckBox>
+#include <QHBoxLayout>
+#include <QPushButton>
 #include <QSettings>
 #include <utility>
 
 #include "../../Utils.h"
 #include "ApplyDialog.h"
+#include "PaperFitWidget.h"
+#include "Params.h"
 #include "Settings.h"
 
 using namespace core;
@@ -24,6 +28,8 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings, const PageSelec
       m_topBottomLinked(true),
       m_fullBleed(false),
       m_fullBleedCB(nullptr),
+      m_paperFitWidget(nullptr),
+      m_applyPaperFitBtn(nullptr),
       m_connectionManager(std::bind(&OptionsWidget::setupUiConnections, this)) {
   {
     QSettings appSettings;
@@ -36,6 +42,18 @@ OptionsWidget::OptionsWidget(std::shared_ptr<Settings> settings, const PageSelec
   m_fullBleedCB = new QCheckBox(tr("Full bleed page"), this);
   m_fullBleedCB->setToolTip(tr("Use the page box as final output; ignores the content box and match-size. Shortcut: F"));
   verticalLayout_2->insertWidget(0, m_fullBleedCB);
+
+  m_paperFitWidget = new PaperFitWidget(this);
+  verticalLayout_4->insertWidget(1, m_paperFitWidget);
+
+  // Outside the group box, so that "off" can be applied to other pages too.
+  m_applyPaperFitBtn = new QPushButton(tr("Apply to…"), this);
+  m_applyPaperFitBtn->setToolTip(tr("Apply the fit content to paper settings to other pages."));
+  auto* applyPaperFitLayout = new QHBoxLayout();
+  applyPaperFitLayout->addStretch();
+  applyPaperFitLayout->addWidget(m_applyPaperFitBtn);
+  applyPaperFitLayout->addStretch();
+  verticalLayout_4->insertLayout(2, applyPaperFitLayout);
   applyAlignmentBtn->hide();
 
   setupIcons();
@@ -72,6 +90,9 @@ void OptionsWidget::preUpdateUI(const PageInfo& pageInfo, const Margins& margins
   m_marginsMM = marginsMm;
   m_alignment = alignment;
   m_fullBleed = m_settings->isPageFullBleed(m_pageId);
+  m_paperFit = m_settings->getPagePaperFit(m_pageId);
+  m_paperFitWidget->setPaperFit(m_paperFit);
+  updatePaperFitScaleInfo();
 
   for (const auto& [button, btnAlignment] : m_alignmentByButton) {
     if (alignment.isAutoVertical()) {
@@ -348,6 +369,62 @@ void OptionsWidget::fullBleedToggled(bool checked) {
   emit reloadRequested();
 }
 
+void OptionsWidget::paperFitChanged() {
+  m_paperFit = m_paperFitWidget->paperFit();
+  m_settings->setPagePaperFit(m_pageId, m_paperFit);
+
+  const std::set<PageId> selectedPages = m_pageSelectionAccessor.selectedPages();
+  if (selectedPages.size() > 1 && selectedPages.find(m_pageId) != selectedPages.end()) {
+    for (const PageId& pageId : selectedPages) {
+      if (pageId != m_pageId) {
+        m_settings->setPagePaperFit(pageId, m_paperFit);
+      }
+    }
+  }
+
+  updateFullBleedControls();
+  updatePaperFitScaleInfo();
+
+  emit aggregateHardSizeChanged();
+  emit invalidateAllThumbnails();
+  emit reloadRequested();
+}
+
+void OptionsWidget::paperFitMarginsSetExternally(const Margins& paperMarginsMm) {
+  auto block = m_connectionManager.getScopedBlock();
+  PaperFit shown(m_paperFitWidget->paperFit());
+  shown.setMarginsMM(paperMarginsMm);
+  m_paperFitWidget->setPaperFit(shown);
+}
+
+void OptionsWidget::paperFitSetExternally(const PaperFit& paperFit) {
+  {
+    auto block = m_connectionManager.getScopedBlock();
+    m_paperFit = paperFit;
+    m_paperFitWidget->setPaperFit(m_paperFit);
+  }
+
+  const std::set<PageId> selectedPages = m_pageSelectionAccessor.selectedPages();
+  if (selectedPages.size() > 1 && selectedPages.find(m_pageId) != selectedPages.end()) {
+    for (const PageId& pageId : selectedPages) {
+      if (pageId != m_pageId) {
+        m_settings->setPagePaperFit(pageId, m_paperFit);
+      }
+    }
+    emit invalidateAllThumbnails();
+  }
+  updatePaperFitScaleInfo();
+}
+
+void OptionsWidget::updatePaperFitScaleInfo() {
+  const std::unique_ptr<Params> params(m_settings->getPageParams(m_pageId));
+  if (!params || m_fullBleed || !m_paperFit.isEnabled() || params->contentSizeMM().isEmpty()) {
+    m_paperFitWidget->setScaleInfo(-1.0);
+    return;
+  }
+  m_paperFitWidget->setScaleInfo(m_paperFit.calcScale(params->contentSizeMM()));
+}
+
 void OptionsWidget::showApplyPageLayoutDialog() {
   auto* dialog = new ApplyDialog(this, m_pageId, m_pageSelectionAccessor);
   dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -368,6 +445,7 @@ void OptionsWidget::applyPageLayout(const std::set<PageId>& pages) {
     }
 
     m_settings->setPageFullBleed(pageId, m_fullBleed);
+    m_settings->setPagePaperFit(pageId, m_paperFit);
     m_settings->setPageAutoMarginsEnabled(pageId, autoMarginsEnabled);
     if (autoMarginsEnabled) {
       m_settings->invalidateContentSize(pageId);
@@ -426,6 +504,31 @@ void OptionsWidget::applyAlignment(const std::set<PageId>& pages) {
   }
 }
 
+void OptionsWidget::showApplyPaperFitDialog() {
+  auto* dialog = new ApplyDialog(this, m_pageId, m_pageSelectionAccessor);
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->setWindowTitle(tr("Apply Fit Content to Paper"));
+  connect(dialog, SIGNAL(accepted(const std::set<PageId>&)), this, SLOT(applyPaperFit(const std::set<PageId>&)));
+  dialog->show();
+}
+
+void OptionsWidget::applyPaperFit(const std::set<PageId>& pages) {
+  if (pages.empty()) {
+    return;
+  }
+
+  for (const PageId& pageId : pages) {
+    if (pageId == m_pageId) {
+      continue;
+    }
+
+    m_settings->setPagePaperFit(pageId, m_paperFit);
+  }
+
+  emit aggregateHardSizeChanged();
+  emit invalidateAllThumbnails();
+}
+
 void OptionsWidget::updateMarginsDisplay() {
   auto block = m_connectionManager.getScopedBlock();
 
@@ -467,9 +570,13 @@ void OptionsWidget::updateAlignmentButtonsEnabled() {
 }
 
 void OptionsWidget::updateMarginsControlsEnabled() {
-  const bool enabled = !m_fullBleed && !m_settings->isPageAutoMarginsEnabled(m_pageId);
+  const bool paperFit = !m_fullBleed && m_paperFit.isEnabled();
+  const bool enabled = !m_fullBleed && !paperFit && !m_settings->isPageAutoMarginsEnabled(m_pageId);
 
-  autoMargins->setEnabled(!m_fullBleed);
+  // Fit-to-paper has its own margins, in millimetres on the paper.
+  autoMargins->setEnabled(!m_fullBleed && !paperFit);
+  m_paperFitWidget->setEnabled(!m_fullBleed);
+  m_applyPaperFitBtn->setEnabled(!m_fullBleed);
   topMarginSpinBox->setEnabled(enabled);
   bottomMarginSpinBox->setEnabled(enabled);
   leftMarginSpinBox->setEnabled(enabled);
@@ -487,11 +594,13 @@ void OptionsWidget::setupUiConnections() {
   CONNECT(rightMarginSpinBox, SIGNAL(valueChanged(double)), this, SLOT(horMarginsChanged(double)));
   CONNECT(autoMargins, SIGNAL(toggled(bool)), this, SLOT(autoMarginsToggled(bool)));
   CONNECT(m_fullBleedCB, SIGNAL(toggled(bool)), this, SLOT(fullBleedToggled(bool)));
+  CONNECT(m_paperFitWidget, SIGNAL(paperFitChanged()), this, SLOT(paperFitChanged()));
   CONNECT(hAlignmentModeCB, SIGNAL(currentIndexChanged(int)), this, SLOT(horizontalAlignmentModeChanged(int)));
   CONNECT(vAlignmentModeCB, SIGNAL(currentIndexChanged(int)), this, SLOT(verticalAlignmentModeChanged(int)));
   CONNECT(topBottomLink, SIGNAL(clicked()), this, SLOT(topBottomLinkClicked()));
   CONNECT(leftRightLink, SIGNAL(clicked()), this, SLOT(leftRightLinkClicked()));
   CONNECT(applyMarginsBtn, SIGNAL(clicked()), this, SLOT(showApplyPageLayoutDialog()));
+  CONNECT(m_applyPaperFitBtn, SIGNAL(clicked()), this, SLOT(showApplyPaperFitDialog()));
   CONNECT(alignWithOthersCB, SIGNAL(toggled(bool)), this, SLOT(alignWithOthersToggled()));
   for (const auto& kv : m_alignmentByButton) {
     CONNECT(kv.first, SIGNAL(clicked()), this, SLOT(alignmentButtonClicked()));

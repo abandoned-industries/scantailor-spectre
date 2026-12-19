@@ -19,6 +19,8 @@
 #include <utility>
 
 #include "AbstractRelinker.h"
+#include "DefaultParams.h"
+#include "DefaultParamsProvider.h"
 #include "Guide.h"
 #include "PageId.h"
 #include "PageSequence.h"
@@ -40,6 +42,7 @@ class Settings::Item {
   Alignment alignment;
   bool autoMargins;
   bool fullBleed;
+  PaperFit paperFit;
 
   Item(const PageId& pageId,
        const Margins& hardMarginsMm,
@@ -48,7 +51,8 @@ class Settings::Item {
        const QSizeF& contentSizeMm,
        const Alignment& alignment,
        bool autoMargins,
-       bool fullBleed);
+       bool fullBleed,
+       const PaperFit& paperFit = defaultPaperFit());
 
   double hardWidthMM() const;
 
@@ -58,7 +62,11 @@ class Settings::Item {
 
   double influenceHardHeightMM() const;
 
-  bool alignedWithOthers() const { return !fullBleed && !alignment.isNull(); }
+  bool alignedWithOthers() const { return !fullBleed && !paperFit.isEnabled() && !alignment.isNull(); }
+
+  static PaperFit defaultPaperFit() {
+    return DefaultParamsProvider::getInstance().getParams().getPageLayoutParams().getPaperFit();
+  }
 };
 
 
@@ -97,6 +105,17 @@ class Settings::ModifyFullBleed {
 
  private:
   bool m_fullBleed;
+};
+
+
+class Settings::ModifyPaperFit {
+ public:
+  explicit ModifyPaperFit(const PaperFit& paperFit) : m_paperFit(paperFit) {}
+
+  void operator()(Item& item) { item.paperFit = m_paperFit; }
+
+ private:
+  PaperFit m_paperFit;
 };
 
 
@@ -178,6 +197,10 @@ class Settings::Impl {
   bool isPageFullBleed(const PageId& pageId) const;
 
   void setPageFullBleed(const PageId& pageId, bool state);
+
+  PaperFit getPagePaperFit(const PageId& pageId) const;
+
+  void setPagePaperFit(const PageId& pageId, const PaperFit& paperFit);
 
   const DeviationProvider<PageId>& deviationProvider() const;
 
@@ -335,6 +358,14 @@ void Settings::setPageFullBleed(const PageId& pageId, const bool state) {
   return m_impl->setPageFullBleed(pageId, state);
 }
 
+PaperFit Settings::getPagePaperFit(const PageId& pageId) const {
+  return m_impl->getPagePaperFit(pageId);
+}
+
+void Settings::setPagePaperFit(const PageId& pageId, const PaperFit& paperFit) {
+  m_impl->setPagePaperFit(pageId, paperFit);
+}
+
 bool Settings::isParamsNull(const PageId& pageId) const {
   return m_impl->isParamsNull(pageId);
 }
@@ -364,7 +395,8 @@ Settings::Item::Item(const PageId& pageId,
                      const QSizeF& contentSizeMm,
                      const Alignment& alignment,
                      const bool autoMargins,
-                     const bool fullBleed)
+                     const bool fullBleed,
+                     const PaperFit& paperFit)
     : pageId(pageId),
       hardMarginsMM(hardMarginsMm),
       pageRect(pageRect),
@@ -372,7 +404,8 @@ Settings::Item::Item(const PageId& pageId,
       contentSizeMM(contentSizeMm),
       alignment(alignment),
       autoMargins(autoMargins),
-      fullBleed(fullBleed) {}
+      fullBleed(fullBleed),
+      paperFit(paperFit) {}
 
 double Settings::Item::hardWidthMM() const {
   return contentSizeMM.width() + hardMarginsMM.left() + hardMarginsMM.right();
@@ -488,14 +521,14 @@ std::unique_ptr<Params> Settings::Impl::getPageParams(const PageId& pageId) cons
     return nullptr;
   }
   return std::make_unique<Params>(it->hardMarginsMM, it->pageRect, it->contentRect, it->contentSizeMM, it->alignment,
-                                  it->autoMargins, it->fullBleed);
+                                  it->autoMargins, it->fullBleed, it->paperFit);
 }
 
 void Settings::Impl::setPageParams(const PageId& pageId, const Params& params) {
   const QMutexLocker locker(&m_mutex);
 
   const Item newItem(pageId, params.hardMarginsMM(), params.pageRect(), params.contentRect(), params.contentSizeMM(),
-                     params.alignment(), params.isAutoMarginsEnabled(), params.isFullBleed());
+                     params.alignment(), params.isAutoMarginsEnabled(), params.isFullBleed(), params.paperFit());
 
   const Container::iterator it(m_items.find(pageId));
   if (it == m_items.end()) {
@@ -535,7 +568,7 @@ Params Settings::Impl::updateContentSizeAndGetParams(const PageId& pageId,
 
   m_deviationProvider.addOrUpdate(pageId);
   return Params(itemIt->hardMarginsMM, itemIt->pageRect, itemIt->contentRect, itemIt->contentSizeMM, itemIt->alignment,
-                itemIt->autoMargins, itemIt->fullBleed);
+                itemIt->autoMargins, itemIt->fullBleed, itemIt->paperFit);
 }  // Settings::Impl::updateContentSizeAndGetParams
 
 Margins Settings::Impl::getHardMarginsMM(const PageId& pageId) const {
@@ -766,6 +799,31 @@ void Settings::Impl::setPageFullBleed(const PageId& pageId, const bool state) {
     m_items.insert(it, item);
   } else {
     m_items.modify(it, ModifyFullBleed(state));
+  }
+
+  m_deviationProvider.addOrUpdate(pageId);
+}
+
+PaperFit Settings::Impl::getPagePaperFit(const PageId& pageId) const {
+  const QMutexLocker locker(&m_mutex);
+
+  const Container::iterator it(m_items.find(pageId));
+  if (it == m_items.end()) {
+    return Item::defaultPaperFit();
+  }
+  return it->paperFit;
+}
+
+void Settings::Impl::setPagePaperFit(const PageId& pageId, const PaperFit& paperFit) {
+  const QMutexLocker locker(&m_mutex);
+
+  const Container::iterator it(m_items.find(pageId));
+  if (it == m_items.end()) {
+    const Item item(pageId, m_defaultHardMarginsMM, m_invalidRect, m_invalidRect, m_invalidSize, m_defaultAlignment,
+                    m_autoMarginsDefault, false, paperFit);
+    m_items.insert(it, item);
+  } else {
+    m_items.modify(it, ModifyPaperFit(paperFit));
   }
 
   m_deviationProvider.addOrUpdate(pageId);

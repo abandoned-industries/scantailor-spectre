@@ -335,6 +335,8 @@ class MainWindow : public QMainWindow,
 
   void updateWindowTitle();
 
+  void updateDefaultParamsActionText();
+
   bool closeProjectInteractive();
 
   void closeProjectWithoutSaving();

@@ -13,14 +13,16 @@ Params::Params(const Margins& hardMarginsMm,
                const QSizeF& contentSizeMm,
                const Alignment& alignment,
                const bool autoMargins,
-               const bool fullBleed)
+               const bool fullBleed,
+               const PaperFit& paperFit)
     : m_hardMarginsMM(hardMarginsMm),
       m_contentRect(contentRect),
       m_pageRect(pageRect),
       m_contentSizeMM(contentSizeMm),
       m_alignment(alignment),
       m_autoMargins(autoMargins),
-      m_fullBleed(fullBleed) {}
+      m_fullBleed(fullBleed),
+      m_paperFit(paperFit) {}
 
 Params::Params(const QDomElement& el)
     : m_hardMarginsMM(el.namedItem("hardMarginsMM").toElement()),
@@ -29,7 +31,8 @@ Params::Params(const QDomElement& el)
       m_contentSizeMM(XmlUnmarshaller::sizeF(el.namedItem("contentSizeMM").toElement())),
       m_alignment(el.namedItem("alignment").toElement()),
       m_autoMargins(el.attribute("autoMargins") == "1"),
-      m_fullBleed(el.attribute("fullBleed") == "1") {}
+      m_fullBleed(el.attribute("fullBleed") == "1"),
+      m_paperFit(el.namedItem("paperFit").toElement()) {}
 
 QDomElement Params::toXml(QDomDocument& doc, const QString& name) const {
   XmlMarshaller marshaller(doc);
@@ -42,6 +45,7 @@ QDomElement Params::toXml(QDomDocument& doc, const QString& name) const {
   el.appendChild(m_alignment.toXml(doc, "alignment"));
   el.setAttribute("autoMargins", m_autoMargins ? "1" : "0");
   el.setAttribute("fullBleed", m_fullBleed ? "1" : "0");
+  el.appendChild(m_paperFit.toXml(doc, "paperFit"));
   return el;
 }
 }  // namespace page_layout

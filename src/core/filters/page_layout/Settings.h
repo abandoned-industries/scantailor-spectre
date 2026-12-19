@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Margins.h"
+#include "PaperFit.h"
 #include "NonCopyable.h"
 #include "PageId.h"
 class Margins;
@@ -224,6 +225,11 @@ class Settings {
 
   void setPageFullBleed(const PageId& pageId, bool state);
 
+  PaperFit getPagePaperFit(const PageId& pageId) const;
+
+  /** Fit-to-paper pages don't affect, nor are affected by, the aggregate size. */
+  void setPagePaperFit(const PageId& pageId, const PaperFit& paperFit);
+
   const DeviationProvider<PageId>& deviationProvider() const;
 
   std::vector<Guide>& guides();
@@ -238,6 +244,7 @@ class Settings {
   class ModifyMargins;
   class ModifyAlignment;
   class ModifyFullBleed;
+  class ModifyPaperFit;
 
   class ModifyContentSize;
 
