@@ -62,6 +62,7 @@ int main(int argc, char* argv[]) {
   if (app.isPortableVersion()) {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, app.getPortableConfigPath());
   }
+  app.migrateLegacyBundleConfig();
 
   app.installLanguage(ApplicationSettings::getInstance().getLanguage());
 
