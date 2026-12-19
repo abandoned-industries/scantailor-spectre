@@ -3,6 +3,8 @@
 
 #include "ProjectFilesDialog.h"
 
+#include <core/DefaultParams.h>
+#include <core/DefaultParamsProvider.h>
 #include <core/IconProvider.h>
 
 #include <QFileDialog>
@@ -183,6 +185,8 @@ ProjectFilesDialog::ProjectFilesDialog(QWidget* parent)
   m_supportedExtensions.insert("ppm");
 
   setupUi(this);
+  rtlLayoutCB->setText(tr("Right to left layout (right page first: Japanese vertical text, Hebrew, Arabic)"));
+  rtlLayoutCB->setChecked(DefaultParamsProvider::getInstance().getParams().getPageSplitParams().isRightPageFirst());
 
   setupIcons();
 

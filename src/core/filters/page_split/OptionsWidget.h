@@ -22,6 +22,8 @@
 
 class ProjectPages;
 
+class QComboBox;
+
 namespace page_split {
 class Settings;
 
@@ -73,6 +75,9 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
 
   void pageLayoutSetLocally(const PageLayout& pageLayout);
 
+  /** The first half of two-page images changed; the page sequence is reordered. */
+  void pageOrderChanged();
+
  public slots:
 
   void pageLayoutSetExternally(const PageLayout& pageLayout);
@@ -89,6 +94,8 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
 
   void resetAllSplits();
 
+  void pageOrderSelected(int index);
+
  private:
   void commitCurrentParams();
 
@@ -101,6 +108,7 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
   std::shared_ptr<Settings> m_settings;
   std::shared_ptr<ProjectPages> m_pages;
   PageSelectionAccessor m_pageSelectionAccessor;
+  QComboBox* m_pageOrderCB;
   PageId m_pageId;
   UiData m_uiData;
 

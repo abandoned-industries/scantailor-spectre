@@ -5,6 +5,7 @@ set(sources
     TestBatchProcessingContext.cpp
     TestColorDetection.cpp
     TestContentSpanFinder.cpp
+    TestDefaultParamsProfile.cpp
     TestDeviationProvider.cpp
     TestDurationFormatter.cpp
     TestGifInput.cpp
@@ -24,6 +25,7 @@ set(sources
     TestPlatePrior.cpp
     TestProjectFolder.cpp
     TestProjectPortability.cpp
+    TestProjectPagesOrder.cpp
     TestSmartFilenameOrdering.cpp
     TestThumbnailInvalidation.cpp
     TestTiffCompressionWiring.cpp

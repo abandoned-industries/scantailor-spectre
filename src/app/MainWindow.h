@@ -190,6 +190,8 @@ class MainWindow : public QMainWindow,
 
   void outputDirectoryChanged(const QString& newDir);
 
+  void pageOrderChanged();
+
   void outputFormatSettingChanged(int format);
   void tiffCompressionSettingChanged(int compression);
   void jpegQualitySettingChanged(int quality);
@@ -334,6 +336,8 @@ class MainWindow : public QMainWindow,
   void loadPageInteractive(const PageInfo& page);
 
   void updateWindowTitle();
+
+  void updateDefaultParamsActionText();
 
   bool closeProjectInteractive();
 

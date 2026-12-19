@@ -39,6 +39,8 @@ class OutputFileNameGenerator {
 
   Qt::LayoutDirection layoutDirection() const { return m_layoutDirection; }
 
+  void setLayoutDirection(Qt::LayoutDirection layoutDirection) { m_layoutDirection = layoutDirection; }
+
   const QString& outDir() const { return m_outDir; }
 
   void setOutDir(const QString& outDir) { m_outDir = outDir; }

@@ -72,6 +72,7 @@
 #include "DebugImageView.h"
 #include "DebugImages.h"
 #include "DefaultParamsDialog.h"
+#include "DefaultParamsProvider.h"
 #include "DurationFormatter.h"
 #include "AutoProcessDialog.h"
 #include "filters/finalize/AutoColorDecisionReset.h"
@@ -506,6 +507,7 @@ MainWindow::MainWindow(bool restoreGeometry)
 
   connect(actionSettings, SIGNAL(triggered(bool)), this, SLOT(openSettingsDialog()));
   connect(actionDefaults, SIGNAL(triggered(bool)), this, SLOT(openDefaultParamsDialog()));
+  updateDefaultParamsActionText();
 
   connect(actionNewProject, SIGNAL(triggered(bool)), this, SLOT(newProject()));
   connect(actionOpenProject, SIGNAL(triggered(bool)), this, SLOT(openProject()));
@@ -1264,6 +1266,10 @@ void MainWindow::setOptionsWidget(FilterOptionsWidget* widget, const Ownership o
   // Output destination and encoding controls live only on Finalize.
   // Check the signal itself rather than including finalize/OptionsWidget.h
   // here; several filters generate a same-named ui_OptionsWidget.h.
+  // Split Pages can swap which half of a two-page image comes first.
+  if (widget->metaObject()->indexOfSignal("pageOrderChanged()") >= 0) {
+    connect(widget, SIGNAL(pageOrderChanged()), this, SLOT(pageOrderChanged()));
+  }
   if (widget->metaObject()->indexOfSignal("outputDirectoryChanged(QString)") >= 0) {
     connect(widget, SIGNAL(outputDirectoryChanged(const QString&)),
             this, SLOT(outputDirectoryChanged(const QString&)));
@@ -1829,6 +1835,12 @@ void MainWindow::outputFormatSettingChanged(int format) {
 void MainWindow::tiffCompressionSettingChanged(int compression) {
   m_outFileNameGen.setTiffCompression(static_cast<OutputTiffCompression>(compression));
   qDebug() << "TIFF compression setting changed to:" << compression;
+}
+
+void MainWindow::pageOrderChanged() {
+  // Output file names number the halves in page order (_1L/_2R vs _1R/_2L).
+  m_outFileNameGen.setLayoutDirection(m_pages->layoutDirection());
+  resetThumbSequence(currentPageOrderProvider(), ThumbnailSequence::KEEP_SELECTION);
 }
 
 void MainWindow::jpegQualitySettingChanged(int quality) {
@@ -2980,7 +2992,27 @@ void MainWindow::openDefaultParamsDialog() {
   auto* dialog = new DefaultParamsDialog(this);
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setWindowModality(Qt::WindowModal);
+  connect(dialog, &QDialog::accepted, this, &MainWindow::updateDefaultParamsActionText);
   dialog->show();
+}
+
+/**
+ * \brief Spells the active default parameters profile out in the Tools menu,
+ *        so that it is visible without opening the dialog.
+ */
+void MainWindow::updateDefaultParamsActionText() {
+  const QString& profile = DefaultParamsProvider::getInstance().getProfileName();
+  QString profileName;
+  if (profile == "Default") {
+    profileName = tr("Default");
+  } else if (profile == "Source") {
+    profileName = tr("Source");
+  } else if (profile == "Custom") {
+    profileName = tr("Custom");
+  } else {
+    profileName = profile;
+  }
+  actionDefaults->setText(tr("Default parameters (%1) ...").arg(profileName));
 }
 
 void MainWindow::onSettingsChanged() {
