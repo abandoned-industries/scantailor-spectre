@@ -6,6 +6,11 @@ DIST="$ROOT/dist"
 XPI="$DIST/st-spectre-loop.xpi"
 BUNDLED_NODE_ROOT="${CODEX_WORKSPACE_NODE_ROOT:-${HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/node}"
 
+# Work from the plugin directory wherever the script was started from: the
+# Playwright probe below resolves modules from the current directory, and
+# version managers such as asdf pick Node from the nearest .tool-versions.
+cd "$ROOT"
+
 if [[ -x "$BUNDLED_NODE_ROOT/bin/node" && -d "$BUNDLED_NODE_ROOT/node_modules/playwright" ]]; then
 	NODE_BIN="$BUNDLED_NODE_ROOT/bin/node"
 	export NODE_PATH="$BUNDLED_NODE_ROOT/node_modules${NODE_PATH:+:$NODE_PATH}"
