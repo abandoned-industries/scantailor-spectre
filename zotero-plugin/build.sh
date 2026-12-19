@@ -23,6 +23,16 @@ else
 	fi
 fi
 
+# test/layout.js drives the Firefox build that Playwright downloads separately
+# from the npm package. Fetch it when it is missing, unless the caller points
+# the test at a renderer of their own.
+if [[ -z "${PLAYWRIGHT_FIREFOX_EXECUTABLE_PATH:-}" ]] \
+	&& ! "$NODE_BIN" -e 'process.exit(require("fs").existsSync(require("playwright").firefox.executablePath()) ? 0 : 1)' >/dev/null 2>&1; then
+	echo "Playwright's Firefox is not installed; downloading it for the dialog layout test." >&2
+	PLAYWRIGHT_CLI="$("$NODE_BIN" -p 'require("path").join(require("path").dirname(require.resolve("playwright/package.json")), "cli.js")')"
+	"$NODE_BIN" "$PLAYWRIGHT_CLI" install firefox
+fi
+
 "$NODE_BIN" "$ROOT/test/smoke.js"
 "$NODE_BIN" "$ROOT/test/dialog.js"
 "$NODE_BIN" "$ROOT/test/layout.js"
