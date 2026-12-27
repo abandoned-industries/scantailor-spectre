@@ -3,6 +3,7 @@
 
 #include "PdfImportDialog.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFileInfo>
@@ -57,6 +58,13 @@ PdfImportDialog::PdfImportDialog(QWidget* parent, const QString& pdfPath, int pa
   hintLabel->setStyleSheet("color: gray; font-size: 11px;");
   layout->addWidget(hintLabel);
 
+  // Reading direction. Same control and wording as the folder-import dialog
+  // (ProjectFilesDialog::rtlLayoutCB) so both entry points behave alike.
+  m_rtlLayoutCB = new QCheckBox(tr("Right to left layout (for Hebrew and Arabic)"), this);
+  m_rtlLayoutCB->setObjectName(QStringLiteral("rtlLayoutCB"));
+  m_rtlLayoutCB->setChecked(false);
+  layout->addWidget(m_rtlLayoutCB);
+
   layout->addSpacing(8);
 
   // Buttons
@@ -70,4 +78,12 @@ PdfImportDialog::PdfImportDialog(QWidget* parent, const QString& pdfPath, int pa
 
 int PdfImportDialog::selectedDpi() const {
   return m_dpiCombo->currentData().toInt();
+}
+
+bool PdfImportDialog::isRtlLayout() const {
+  return m_rtlLayoutCB->isChecked();
+}
+
+Qt::LayoutDirection PdfImportDialog::layoutDirection() const {
+  return isRtlLayout() ? Qt::RightToLeft : Qt::LeftToRight;
 }

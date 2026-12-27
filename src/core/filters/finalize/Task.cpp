@@ -21,6 +21,7 @@
 #include "Thumbnail.h"
 #include "WhiteBalance.h"
 #include "AbstractOutputTask.h"
+#include "ApplicationSettings.h"
 #include "filters/output/ColorParams.h"
 #include "filters/output/Settings.h"
 #include "LeptonicaDetector.h"
@@ -160,7 +161,13 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data, 
              << static_cast<int>(existingParams->colorMode());
 
     const ColorMode cachedMode = existingParams->colorMode();
-    const ColorMode policyMode = applyAutoColorModePolicy(cachedMode, m_autoColorModePolicy);
+    const ApplicationSettings& appSettings = ApplicationSettings::getInstance();
+    // Suppression applies only to automatic verdicts; a Mixed mode the user
+    // chose on the Finalize stage is kept.
+    const ColorMode suppressedMode = existingParams->isAutomaticDetection()
+        ? applyMixedModeSuppression(cachedMode, appSettings.isMixedModeSuppressed())
+        : cachedMode;
+    const ColorMode policyMode = applyAutoColorModePolicy(suppressedMode, m_autoColorModePolicy);
 
     // Keep the raw cached verdict in Finalize. Only the effective Output mode
     // is policy-constrained, and only auto-managed Output modes are updated.
@@ -185,7 +192,7 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data, 
       output::ColorParams colorParams = outputParams.colorParams();
       bool outputParamsChanged = false;
       const bool cachedAutomaticMixed =
-          existingParams->isAutomaticDetection() && cachedMode == ColorMode::Mixed;
+          existingParams->isAutomaticDetection() && suppressedMode == ColorMode::Mixed;
       if (!cachedAutomaticMixed && !outputParams.continuousToneRegions().isEmpty()) {
         outputParams.setContinuousToneRegions(output::ContinuousToneRegions());
         outputParamsChanged = true;
@@ -201,6 +208,7 @@ FilterResultPtr Task::process(const TaskStatus& status, const FilterData& data, 
         colorParams.setColorModePresetSet(false);
         outputParams.setColorParams(colorParams);
         outputParamsChanged = true;
+        applyDefaultPassThrough(policyMode);
       }
       if (outputParamsChanged) {
         m_outputSettings->setParams(m_pageId, outputParams);
@@ -262,6 +270,14 @@ void Task::detectColorMode(const QImage& image,
       break;
   }
 
+  const ApplicationSettings& appSettings = ApplicationSettings::getInstance();
+  const bool suppressMixed = appSettings.isMixedModeSuppressed();
+  // Settings → Processing: optionally never assign Mixed automatically. The
+  // raw Leptonica verdict is logged below; Finalize stores the suppressed mode
+  // so the stage, the thumbnail pills and Output agree.
+  mode = applyMixedModeSuppression(mode, suppressMixed);
+  const bool effectiveMixed = colorType == LeptonicaDetector::ColorType::Mixed && !suppressMixed;
+
   const ColorMode outputPolicyMode = applyAutoColorModePolicy(mode, m_autoColorModePolicy);
   switch (outputPolicyMode) {
     case ColorMode::BlackAndWhite:
@@ -278,10 +294,11 @@ void Task::detectColorMode(const QImage& image,
       break;
   }
 
-  fprintf(stderr, "PAGE %d%s -> %s\n",
+  fprintf(stderr, "PAGE %d%s -> %s%s\n",
           m_pageId.imageId().page(),
           m_pageId.subPage() == PageId::LEFT_PAGE ? "L" : (m_pageId.subPage() == PageId::RIGHT_PAGE ? "R" : ""),
-          LeptonicaDetector::colorTypeToString(colorType));
+          LeptonicaDetector::colorTypeToString(colorType),
+          (colorType == LeptonicaDetector::ColorType::Mixed && suppressMixed) ? " (Mixed suppressed -> Color)" : "");
   fflush(stderr);
 
   // Store in finalize settings
@@ -296,7 +313,7 @@ void Task::detectColorMode(const QImage& image,
     colorParams.setColorModePresetSet(false);
     outputParams.setColorParams(colorParams);
     output::ContinuousToneRegions continuousToneRegions;
-    if (colorType == LeptonicaDetector::ColorType::Mixed
+    if (effectiveMixed
         && evidence.analysisSize.isValid()
         && !sourceRect.isEmpty()
         && !evidence.largestRegionBounds.isEmpty()) {
@@ -309,7 +326,7 @@ void Task::detectColorMode(const QImage& image,
     }
     outputParams.setContinuousToneRegions(continuousToneRegions);
     output::PictureFrames pictureFrames;
-    if (colorType == LeptonicaDetector::ColorType::Mixed
+    if (effectiveMixed
         && evidence.analysisSize.isValid() && !sourceRect.isEmpty()) {
       const PhotoFrameDetector::Result frameResult =
           PhotoFrameDetector::detect(image, evidence);
@@ -331,12 +348,27 @@ void Task::detectColorMode(const QImage& image,
     }
     outputParams.setPictureFrames(pictureFrames);
     m_outputSettings->setParams(m_pageId, outputParams);
+    applyDefaultPassThrough(outputPolicyMode);
     // A new evidence rectangle can change pixels even when the effective color
     // mode is still MIXED, so invalidate the prior rendered-output cache.
     m_outputSettings->removeOutputParams(m_pageId);
     qDebug() << "Finalize: set output color params for page" << m_pageId.imageId().filePath()
              << "outputMode:" << outputMode;
   }
+}
+
+void Task::applyDefaultPassThrough(ColorMode effectiveMode) {
+  if (!m_outputSettings) {
+    return;
+  }
+  const bool passThrough = defaultPassThroughForMode(
+      effectiveMode, ApplicationSettings::getInstance().isPassThroughDefaultForContinuousTone());
+  output::OutputProcessingParams opp = m_outputSettings->getOutputProcessingParams(m_pageId);
+  if (opp.passThrough() == passThrough) {
+    return;
+  }
+  opp.setPassThrough(passThrough);
+  m_outputSettings->setOutputProcessingParams(m_pageId, opp);
 }
 
 Task::UiUpdater::UiUpdater(std::shared_ptr<Filter> filter,

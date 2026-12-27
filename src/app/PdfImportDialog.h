@@ -6,6 +6,7 @@
 
 #include <QDialog>
 
+class QCheckBox;
 class QComboBox;
 class QLabel;
 
@@ -23,8 +24,14 @@ class PdfImportDialog : public QDialog {
 
   int selectedDpi() const;
 
+  /** Reading direction chosen by the user (defaults to left-to-right). */
+  Qt::LayoutDirection layoutDirection() const;
+
+  bool isRtlLayout() const;
+
  private:
   QComboBox* m_dpiCombo;
+  QCheckBox* m_rtlLayoutCB;
 };
 
 #endif  // SCANTAILOR_APP_PDFIMPORTDIALOG_H_

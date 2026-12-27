@@ -24,6 +24,7 @@ set(sources
     TestPlatePrior.cpp
     TestProjectFolder.cpp
     TestProjectPortability.cpp
+    TestReadingDirection.cpp
     TestSmartFilenameOrdering.cpp
     TestThumbnailInvalidation.cpp
     TestTiffCompressionWiring.cpp
@@ -92,6 +93,7 @@ add_executable(project_roundtrip_tests
     RoundtripProjectBuilder.cpp
     TestProjectSaveLoadSave.cpp
     TestProjectXmlTolerance.cpp
+    TestReadingDirectionRoundtrip.cpp
     TestFrozenProjectFixtures.cpp)
 target_link_libraries(
     project_roundtrip_tests

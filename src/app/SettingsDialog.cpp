@@ -52,6 +52,9 @@ SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent) {
   ui.blackOnWhiteDetectionAtOutputCB->setChecked(settings.isBlackOnWhiteDetectionOutputEnabled());
   connect(ui.blackOnWhiteDetectionCB, SIGNAL(clicked(bool)), SLOT(blackOnWhiteDetectionToggled(bool)));
 
+  ui.suppressMixedModeCB->setChecked(settings.isMixedModeSuppressed());
+  ui.passThroughContinuousToneCB->setChecked(settings.isPassThroughDefaultForContinuousTone());
+
   ui.highlightDeviationCB->setChecked(settings.isHighlightDeviationEnabled());
 
   ui.deskewDeviationCoefSB->setValue(settings.getDeskewDeviationCoef());
@@ -92,6 +95,8 @@ void SettingsDialog::commitChanges() {
 
   settings.setBlackOnWhiteDetectionEnabled(ui.blackOnWhiteDetectionCB->isChecked());
   settings.setBlackOnWhiteDetectionOutputEnabled(ui.blackOnWhiteDetectionAtOutputCB->isChecked());
+  settings.setMixedModeSuppressed(ui.suppressMixedModeCB->isChecked());
+  settings.setPassThroughDefaultForContinuousTone(ui.passThroughContinuousToneCB->isChecked());
 
   {
     const int quality = ui.thumbnailQualitySB->value();

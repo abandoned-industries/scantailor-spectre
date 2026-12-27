@@ -2,24 +2,19 @@
 
 <img width="256" height="256" alt="scantailor-spectre" src="https://github.com/user-attachments/assets/a3988c3d-d80e-4089-9418-2bd8302b4b63" />
 
-**Version 2.0b7** | macOS (Apple Silicon) | Requires macOS 15 or later
+**Version 2.0b9** | macOS (Apple Silicon) | Requires macOS 15 or later
 
-## New in 2.0b7: a redesigned workspace
+ScanTailor Spectre turns scanned books into searchable PDFs. Start with a PDF or a folder of scans, split facing pages, straighten the text and set the margins. You can process a whole book at once and then adjust individual pages.
 
-ScanTailor Spectre turns scanned books into cleaned-up, searchable PDFs. Version 2.0b7 introduces a more modern interface: explicit processing buttons, progress you can follow without losing sight of your pages, and inline review cards instead of summary dialogs.
+## New in 2.0b9
 
-If you are upgrading from 2.0b3, the ten-stage workflow is familiar, but the workspace has changed:
+**Right-to-left books.** When you import a PDF of a book that reads from right to left, you can put the right page of each spread first. The thumbnails, numbered output files and exported PDF all follow that order.
 
-- Run a stage with **Process all pages**, or reprocess the page in front of you with **This page only**. Its settings sit under **Adjust**, which remembers whether you left it open or closed.
-- Keep the stage list and thumbnails in view while processing. A page count, progress bar and **Stop** button show what is happening; completion marks and a pages-waiting count show what remains.
-- Review **pages to check** directly in the workspace after Split Pages, Page Box, Select Content or Margins. Each card offers **Fine** and a **Fix** menu, so you can accept an unusual page or correct it without a separate summary dialog.
-- Navigate from the **Pages** header, with color-mode filters and numbered thumbnails. Page Up/Down now scroll the thumbnail list without changing the page you are editing; Q/W and the arrow keys still change pages.
-- Export from a **Your book is ready.** panel with **Export PDF…** in a fixed footer and resolution, PDF settings and metadata under **Adjust**. The Export panel also stays stable at window sizes that previously made it shake.
-- Start with **Import PDF**, **Import Folder** or **Open Project**, or reopen a recent project by name and folder.
+**Color mode defaults.** If a photograph runs behind a caption, you may want to keep the entire page in color. You can now set Finalize to choose Color whenever it detects a Mixed page. A second option lets Grayscale and Color pages skip cleanup in Output. Both options are off by default.
 
-The redesign changes how you run and review your work, not the need to inspect the results. See the [quick start](#quick-start) below and the [release details](#version-20b7) for navigation changes and known limitations.
+See the [Quick Start](#quick-start) for import and processing, or go straight to [Color mode defaults](#color-mode-defaults). If you are upgrading from 2.0b3, the [2.0b7 notes](#version-20b7) describe the redesigned workspace and changes to keyboard navigation.
 
-ScanTailor Spectre is not intended for copyrighted works, but rather for works that you have the rights to or are in the public domain.
+Use ScanTailor Spectre for works in the public domain or works you have permission to copy.
 
 ---
 
@@ -27,14 +22,11 @@ ScanTailor Spectre is not intended for copyrighted works, but rather for works t
 
 ### 1. Import Your Scans
 
-From the startup screen or from the file menu:
-- **Import PDF** - Extract pages from an existing PDF
-- **Import Folder** - Load a folder of scanned images
-- **Open Project** - Load a project you have previously saved.
+Choose **Import PDF** or **Import Folder** on the startup screen or in the File menu. To resume work, choose **Open Project** or select a recent project on the startup screen.
 
-**Supported formats:** PDF, TIFF, PNG, JPEG, JPEG 2000 (.jp2), HEIC/HEIF, WebP, BMP, GIF, PNM (.pbm/.pgm/.ppm)
+For a book that reads from right to left, check **Right to left layout (for Hebrew and Arabic)** in the import dialog. After **Split Pages**, check the first spread in the thumbnails. The right page should come first, followed by the left. The scans themselves stay in their original order. Spectre saves this choice with the project.
 
-Recently saved projects will be shown here.  
+**Supported formats** include PDF, TIFF, PNG, JPEG, JPEG 2000 (.jp2), HEIC/HEIF, WebP, BMP, GIF and PNM (.pbm/.pgm/.ppm).
 
 ### 2. Work Through the Filters
 
@@ -48,7 +40,7 @@ Each filter stage refines your pages. Work top to bottom:
 | 4 | **Page Box** | Define page boundaries |
 | 5 | **Select Content** | Crop to content area |
 | 6 | **Margins** | Set page margins |
-| 7 | **Finalize** | Choose B&W, Grayscale, or Color |
+| 7 | **Finalize** | Choose B&W, Grayscale, Mixed or Color |
 | 8 | **Output** | Apply image processing |
 | 9 | **OCR** | Text recognition for searchable PDFs |
 | 10 | **Export** | Create final PDF |
@@ -198,13 +190,9 @@ Sets white space around content in the final output and page size.
 
 ### Stage 7: Finalize
 
-This stage determines how each page will be processed:
+Finalize chooses **Black and White**, **Grayscale**, **Mixed** or **Color** for each page. You can change the mode for individual pages and choose where to save the processed images as TIFF or PNG files.
 
-- **Color Mode**: Black & White, Grayscale, or Color
-- **Output Format**: TIFF or PNG (you can ignore this if you don’t care to save the individual images)
-- **Output Location**: Where processed files are saved
-
-The app auto-detects the appropriate color mode. Obviously, Color pages require the most storage space, Grayscale requires less, and Black and White the least of all.
+Mixed works well for a page of text with a photograph in a separate frame. Spectre converts the text to black and white and keeps the tones in the photograph. For a caption printed across a photograph, try Color to keep the whole page together.
 
 The **Midtone Threshold** slider adjusts detection sensitivity, useful for smaller images (lower = more pages will be inspected and detection will be slower). You can override the determination after inspection.
 
@@ -215,6 +203,15 @@ The **Midtone Threshold** slider adjusts detection sensitivity, useful for small
 **Clear All Pages** resets all pages to unprocessed state, useful if you want to re-run automatic detection with different settings.
 
 Generated images belong to the project workflow; they are not the final PDF. Save the project to keep its source images, processed images and settings together. Unsaved projects use temporary storage (see [Project Files](#project-files)).
+
+#### Color mode defaults
+
+Open **Settings → Processing → Color mode defaults** before running Finalize. These settings apply across projects. You can use either option on its own.
+
+- **Treat automatically detected Mixed pages as Color** makes Finalize choose Color whenever it would otherwise choose Mixed. If you select Mixed yourself, Finalize keeps your choice.
+- **Pass through Grayscale and Color pages by default** turns on pass-through in Output when Finalize assigns either mode. Black and White and Mixed pages still receive the usual processing.
+
+With both boxes checked, a page automatically detected as Mixed becomes a Color page with pass-through on. To make an exception, select the page in **Output** and press `P` to toggle pass-through.
 
 ### Stage 8: Output
 
@@ -236,7 +233,8 @@ Applies image processing to generate the output files. Options vary by color mod
 
 #### Pass-through Mode
 
-Enable **Pass-through** to skip heavy processing (binarization, despeckling, dewarping) while still applying adjustments. Useful for:
+Select **Pass-through (skip processing)** to keep the output resolution and photo adjustments while skipping binarization, despeckling and dewarping. For example, use it for these pages:
+
 - Pre-processed pages that only need brightness/contrast tweaks
 - Covers and illustrations that should remain untouched except for tonal adjustments
 - Pages where automatic processing produces poor results
@@ -359,7 +357,8 @@ If your scan is lower quality or to be read on screen only, you may find that lo
 ### Color Mode Selection
 - **B&W (1-bit)**: Smallest files, pure black and white, ideal for text-only
 - **Grayscale**: Better for pages with photos or illustrations
-- **Color**: Only when color information matters
+- **Mixed** preserves the tones in photographs while converting the surrounding text to black and white.
+- **Color** preserves color across the page, including text and illustrations.
 
 ### Typical File Sizes (100-page book)
 - B&W PDF: 5-15 MB
@@ -383,16 +382,13 @@ ScanTailor Spectre can round-trip a scan with Zotero: pick a PDF in your Zotero 
 
 ### Installing the Zotero Plugin
 
-The round trip requires the ScanTailor Spectre app and **ScanTailor Spectre Loop**, its companion Zotero plugin. Plugin **0.1.3** targets **Zotero 9.x and 10.0.x** on macOS.
+The round trip is driven by **ScanTailor Spectre Loop**, a small companion plugin for Zotero. Version 0.1.3 supports Zotero 9.x and 10.0.x. The plugin ships inside ScanTailor Spectre, so it remains available after you move the app to Applications and eject the disk image. Choose **Help → Install Zotero Plugin…** in ScanTailor Spectre to reveal `st-spectre-loop.xpi` in Finder. A second copy is also included next to the app on the disk image.
 
-1. Download and install ScanTailor Spectre from the [application release](https://github.com/abandoned-industries/scantailor-spectre/releases/tag/v2.0b7).
-2. Download the updated [`st-spectre-loop-0.1.3.xpi`](https://github.com/abandoned-industries/scantailor-spectre/releases/download/v2.0b7/st-spectre-loop-0.1.3.xpi). An XPI is a Zotero plugin installation file; do not unzip it.
-3. In Zotero, open **Tools → Plugins**, click the gear button, choose **Install Add-on From File…**, and select that XPI.
-4. Restart Zotero.
+To install it:
 
-The app's **Help → Install Zotero Plugin…** command reveals its bundled XPI. The original 2.0b7 DMG and ZIP still contain plugin **0.1.2**, which declares Zotero 9-only compatibility. Use the separate **0.1.3** download above on Zotero 9 or 10. The application downloads have not been replaced.
-
-Plugin 0.1.3 changes compatibility and update metadata only. Its runtime files are identical to 0.1.2; the same runtime received activation and endpoint-registration checks on Zotero 10.0.6. A complete scan/export/return workflow has not been repeated for this metadata update.
+- In Zotero, open **Tools → Plugins**
+- Click the gear menu and choose **Install Plugin From File…**
+- In ScanTailor Spectre, choose **Help → Install Zotero Plugin…**, then select the revealed `st-spectre-loop.xpi`
 
 Zotero must be running when you export — the cleaned PDF is handed back through Zotero itself.
 
@@ -415,7 +411,7 @@ Work through the stages as usual. For Zotero round-trip projects, **Return to Zo
 - **Inline review** - Pages-to-check cards after Split Pages, Page Box, Select Content and Margins, with direct correction actions
 - **Detection Settings** - Adjustable Fill Factor and Border Tolerance for art books and photo-heavy content
 - **Finalize Stage** - Dedicated stage for color mode selection and output format
-- **Intelligent Color Detection** - Auto-detects B&W vs grayscale vs color pages, including embedded photographs
+- **Intelligent Color Detection** - Distinguishes Black and White, Grayscale, Mixed and Color pages
 - **Photo Adjustments** - Temp, Tint, Exposure, Contrast, Highlights, Shadows, Whites, Blacks sliders with Auto and Reset. Exposure covers -1.00 to +1.00 f-stops in fine 0.01-stop steps.
 - **Packaged Web Output Panel** - Output stage web controls now ship with the required Qt WebEngine helper dependencies in the app bundle
 - **OCR Stage** - Automatic text recognition for searchable PDFs
@@ -450,6 +446,19 @@ Lastly, the first application I vibe-coded was a clone of the 1990s game Spectre
 The "spectre in the machine" draws on all of these. 
 
 ## Version History
+
+### Version 2.0b9
+
+**Color mode defaults.** Two optional settings let you use Color for automatically detected Mixed pages and turn on pass-through for Grayscale and Color pages.
+
+**Right-to-left PDF import.** PDF imports now offer the same choice of reading direction as folder imports.
+
+- The **Import PDF** dialog now has the same **Right to left layout (for Hebrew and Arabic)** checkbox (off by default). It applies to every way a PDF reaches the app: the Start window and File menu, Finder double-click, drag to the Dock, the command line and the Zotero loop. Headless benchmark runs, which show no dialog, honour `SCANTAILOR_IMPORT_RTL=1`.
+- With the box checked, the right half of each split spread comes before the left half: the page order in the thumbnails, the output file numbering (`_1R`, `_2L`) and the exported PDF all follow it. Left-to-right projects are unchanged.
+- The choice is saved in the project (`layoutDirection="RTL"`) and restored when the project is reopened. Projects without the attribute read as left-to-right, as before.
+- New unit tests cover page order, output naming and the project-file round trip for both directions.
+
+Built with the same official Qt 6.8.3, macOS 15 deployment target and bundled-dependency audit as 2.0b7. Runtime verification remains on the current macOS 27 host only; **macOS 15 has not been runtime-tested.**
 
 ### Version 2.0b7
 
@@ -518,7 +527,7 @@ This release brings a redesigned workspace to users upgrading from 2.0b3. The pr
 
 ### Earlier releases (archive)
 
-The entries below describe earlier versions, not additional changes in 2.0b7. Historical interface descriptions and benchmark results apply to the versions named. Use the guide above for the current workflow.
+Historical interface descriptions and benchmark results apply to the versions named. Use the guide above for the current workflow.
 
 ### Version 2.0b3
 

@@ -46,6 +46,7 @@ class Task {
   class UiUpdater;
 
   void detectColorMode(const QImage& image, const QRect& sourceRect, const TaskStatus& status);
+  void applyDefaultPassThrough(ColorMode effectiveMode);
 
   std::shared_ptr<Filter> m_filter;
   std::shared_ptr<AbstractOutputTask> m_nextTask;

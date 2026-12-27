@@ -254,4 +254,35 @@ BOOST_AUTO_TEST_CASE(automatic_detection_metadata_round_trips_through_xml) {
   BOOST_CHECK(restored.detectionSensitivity() == 8);
 }
 
+BOOST_AUTO_TEST_CASE(mixed_suppression_maps_only_mixed_to_color) {
+  using finalize::ColorMode;
+  BOOST_CHECK(finalize::applyMixedModeSuppression(ColorMode::Mixed, true) == ColorMode::Color);
+  BOOST_CHECK(finalize::applyMixedModeSuppression(ColorMode::Mixed, false) == ColorMode::Mixed);
+  BOOST_CHECK(finalize::applyMixedModeSuppression(ColorMode::Color, true) == ColorMode::Color);
+  BOOST_CHECK(finalize::applyMixedModeSuppression(ColorMode::Grayscale, true) == ColorMode::Grayscale);
+  BOOST_CHECK(finalize::applyMixedModeSuppression(ColorMode::BlackAndWhite, true) == ColorMode::BlackAndWhite);
+}
+
+BOOST_AUTO_TEST_CASE(mixed_suppression_composes_with_auto_policy) {
+  using finalize::AutoColorModePolicy;
+  using finalize::ColorMode;
+  // Suppressed Mixed becomes Color, which NeverColor then demotes to Grayscale.
+  const ColorMode suppressed = finalize::applyMixedModeSuppression(ColorMode::Mixed, true);
+  BOOST_CHECK(applyAutoColorModePolicy(suppressed, AutoColorModePolicy::BestGuess) == ColorMode::Color);
+  BOOST_CHECK(applyAutoColorModePolicy(suppressed, AutoColorModePolicy::NeverColor) == ColorMode::Grayscale);
+  BOOST_CHECK(applyAutoColorModePolicy(suppressed, AutoColorModePolicy::ForceBlackAndWhite)
+              == ColorMode::BlackAndWhite);
+}
+
+BOOST_AUTO_TEST_CASE(default_pass_through_only_for_continuous_tone_modes) {
+  using finalize::ColorMode;
+  BOOST_CHECK(finalize::defaultPassThroughForMode(ColorMode::Grayscale, true));
+  BOOST_CHECK(finalize::defaultPassThroughForMode(ColorMode::Color, true));
+  BOOST_CHECK(!finalize::defaultPassThroughForMode(ColorMode::BlackAndWhite, true));
+  BOOST_CHECK(!finalize::defaultPassThroughForMode(ColorMode::Mixed, true));
+  for (ColorMode mode : {ColorMode::Grayscale, ColorMode::Color, ColorMode::BlackAndWhite, ColorMode::Mixed}) {
+    BOOST_CHECK(!finalize::defaultPassThroughForMode(mode, false));
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()

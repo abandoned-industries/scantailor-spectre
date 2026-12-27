@@ -85,14 +85,20 @@ void AppController::openPdfFile(const QString& pdfFile, const QString& projectDi
 
   const bool benchmarkAuto = qEnvironmentVariableIntValue("SCANTAILOR_BENCHMARK_AUTO") != 0;
   int selectedDpi = pdfInfo.detectedDpi;
+  // Reading direction. Interactive imports ask in the import dialog; the
+  // unattended benchmark path has no dialog, so it honours
+  // SCANTAILOR_IMPORT_RTL=1 and otherwise keeps the left-to-right default.
+  Qt::LayoutDirection layoutDirection
+      = qEnvironmentVariableIntValue("SCANTAILOR_IMPORT_RTL") != 0 ? Qt::RightToLeft : Qt::LeftToRight;
   if (!benchmarkAuto) {
-    // Show DPI selection dialog during normal interactive imports.
+    // Show DPI / reading-direction dialog during normal interactive imports.
     PdfImportDialog dialog(nullptr, pdfFile, pdfInfo.pageCount, pdfInfo.detectedDpi);
     if (dialog.exec() != QDialog::Accepted) {
       ensureWindowVisible();
       return;  // User cancelled
     }
     selectedDpi = dialog.selectedDpi();
+    layoutDirection = dialog.layoutDirection();
   }
 
   // Store the selected import DPI for this PDF
@@ -102,9 +108,9 @@ void AppController::openPdfFile(const QString& pdfFile, const QString& projectDi
   MainWindow* window = createNewMainWindow();
   if (window) {
     if (projectDirectory.isEmpty()) {
-      window->importPdfFile(pdfFile);
+      window->importPdfFile(pdfFile, layoutDirection);
     } else {
-      window->importPdfFileToProject(pdfFile, projectDirectory);
+      window->importPdfFileToProject(pdfFile, projectDirectory, layoutDirection);
     }
     if (benchmarkAuto) {
       QTimer::singleShot(0, window, &MainWindow::startBenchmarkAutoProcess);
@@ -267,7 +273,7 @@ void AppController::onImportPdfRequested() {
     return;
   }
 
-  // Show DPI selection dialog
+  // Show DPI / reading-direction selection dialog
   PdfImportDialog dialog(m_startupWindow, pdfFile, pdfInfo.pageCount, pdfInfo.detectedDpi);
   if (dialog.exec() != QDialog::Accepted) {
     return;  // User cancelled
@@ -276,10 +282,10 @@ void AppController::onImportPdfRequested() {
   // Store the selected import DPI for this PDF
   PdfReader::setImportDpi(pdfFile, dialog.selectedDpi());
 
-  // Create new MainWindow and import the PDF
+  // Create new MainWindow and import the PDF with the chosen reading direction
   MainWindow* window = createNewMainWindow();
   if (window) {
-    window->importPdfFile(pdfFile);
+    window->importPdfFile(pdfFile, dialog.layoutDirection());
   }
 }
 

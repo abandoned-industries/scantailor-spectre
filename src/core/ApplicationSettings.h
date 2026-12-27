@@ -56,6 +56,16 @@ class ApplicationSettings {
 
   void setBlackOnWhiteDetectionOutputEnabled(bool enabled);
 
+  // Color-mode defaults (Settings → Processing). Both apply only to modes
+  // Finalize assigns automatically; per-page manual choices are untouched.
+  bool isMixedModeSuppressed() const;
+
+  void setMixedModeSuppressed(bool suppressed);
+
+  bool isPassThroughDefaultForContinuousTone() const;
+
+  void setPassThroughDefaultForContinuousTone(bool enabled);
+
   bool isHighlightDeviationEnabled() const;
 
   void setHighlightDeviationEnabled(bool enabled);
@@ -134,6 +144,8 @@ class ApplicationSettings {
   static const int DEFAULT_TIFF_COLOR_COMPRESSION;
   static const bool DEFAULT_BLACK_ON_WHITE_DETECTION;
   static const bool DEFAULT_BLACK_ON_WHITE_DETECTION_OUTPUT;
+  static const bool DEFAULT_SUPPRESS_MIXED_MODE;
+  static const bool DEFAULT_PASS_THROUGH_CONTINUOUS_TONE;
   static const bool DEFAULT_HIGHLIGHT_DEVIATION;
   static const double DEFAULT_DESKEW_DEVIATION_COEF;
   static const double DEFAULT_DESKEW_DEVIATION_THRESHOLD;
@@ -161,6 +173,8 @@ class ApplicationSettings {
   static const QString TIFF_COLOR_COMPRESSION_KEY;
   static const QString BLACK_ON_WHITE_DETECTION_KEY;
   static const QString BLACK_ON_WHITE_DETECTION_OUTPUT_KEY;
+  static const QString SUPPRESS_MIXED_MODE_KEY;
+  static const QString PASS_THROUGH_CONTINUOUS_TONE_KEY;
   static const QString HIGHLIGHT_DEVIATION_KEY;
   static const QString DESKEW_DEVIATION_COEF_KEY;
   static const QString DESKEW_DEVIATION_THRESHOLD_KEY;

@@ -2738,6 +2738,7 @@ void MainWindow::importPdf() {
 
   // Store the selected import DPI for this PDF
   PdfReader::setImportDpi(pdfPath, dialog.selectedDpi());
+  const Qt::LayoutDirection layoutDirection = dialog.layoutDirection();
 
 #ifdef Q_OS_MAC
   // On macOS, if we have a project loaded, import in a new window
@@ -2759,7 +2760,7 @@ void MainWindow::importPdf() {
     }
     newWindow->setGeometry(newPos.x(), newPos.y(), newSize.width(), newSize.height());
     newWindow->show();
-    newWindow->importPdfFile(pdfPath);
+    newWindow->importPdfFile(pdfPath, layoutDirection);
     return;
   }
 #else
@@ -2796,8 +2797,8 @@ void MainWindow::importPdf() {
   // Use temp directory for output (cleaned on project close/quit)
   QString outDir = finalize::Settings::getTempOutputDir(pdfPath);
 
-  // Create project pages
-  auto pages = std::make_shared<ProjectPages>(consolidatedFiles, ProjectPages::AUTO_PAGES, Qt::LeftToRight);
+  // Create project pages with the reading direction chosen in the import dialog
+  auto pages = std::make_shared<ProjectPages>(consolidatedFiles, ProjectPages::AUTO_PAGES, layoutDirection);
   switchToNewProject(pages, outDir);
 
   // Set output DPI to match PDF import DPI (preserves original scan resolution)
@@ -2812,11 +2813,13 @@ void MainWindow::newProjectCreated(ProjectCreationContext* context) {
   switchToNewProject(pages, context->outDir());
 }
 
-void MainWindow::importPdfFile(const QString& pdfPath) {
-  importPdfFileToProject(pdfPath, QString());
+void MainWindow::importPdfFile(const QString& pdfPath, const Qt::LayoutDirection layoutDirection) {
+  importPdfFileToProject(pdfPath, QString(), layoutDirection);
 }
 
-bool MainWindow::importPdfFileToProject(const QString& pdfPath, const QString& projectDirectory) {
+bool MainWindow::importPdfFileToProject(const QString& pdfPath,
+                                        const QString& projectDirectory,
+                                        const Qt::LayoutDirection layoutDirection) {
   // Load PDF metadata to get page count and sizes
   std::vector<ImageFileInfo> files;
   const ImageMetadataLoader::Status status = ImageMetadataLoader::load(pdfPath, [&](const ImageMetadata& metadata) {
@@ -2842,8 +2845,10 @@ bool MainWindow::importPdfFileToProject(const QString& pdfPath, const QString& p
   // Use temp directory for output
   QString outDir = finalize::Settings::getTempOutputDir(pdfPath);
 
-  // Create project pages
-  auto pages = std::make_shared<ProjectPages>(consolidatedFiles, ProjectPages::AUTO_PAGES, Qt::LeftToRight);
+  // Create project pages. The reading direction decides sub-page order
+  // (right page before left for RTL), output numbering and export sequence,
+  // and is persisted by ProjectWriter as the project's layoutDirection.
+  auto pages = std::make_shared<ProjectPages>(consolidatedFiles, ProjectPages::AUTO_PAGES, layoutDirection);
   switchToNewProject(pages, outDir);
 
   // Set output DPI to match PDF import DPI (preserves original scan resolution)

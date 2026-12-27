@@ -118,9 +118,11 @@ class MainWindow : public QMainWindow,
 
   void openProject();
 
-  void importPdfFile(const QString& pdfPath);
+  void importPdfFile(const QString& pdfPath, Qt::LayoutDirection layoutDirection = Qt::LeftToRight);
 
-  bool importPdfFileToProject(const QString& pdfPath, const QString& projectDirectory);
+  bool importPdfFileToProject(const QString& pdfPath,
+                              const QString& projectDirectory,
+                              Qt::LayoutDirection layoutDirection = Qt::LeftToRight);
 
   void startBenchmarkAutoProcess();
 

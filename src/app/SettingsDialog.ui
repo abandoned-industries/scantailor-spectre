@@ -274,6 +274,35 @@
         </widget>
        </item>
        <item>
+        <widget class="QGroupBox" name="colorModeDefaultsGroup">
+         <property name="title">
+          <string>Color mode defaults</string>
+         </property>
+         <layout class="QVBoxLayout" name="verticalLayout_colorModeDefaults">
+          <item>
+           <widget class="QCheckBox" name="suppressMixedModeCB">
+            <property name="toolTip">
+             <string>Never assign Mixed automatically. Pages that detection would call Mixed are treated as Color instead. A Mixed mode you choose yourself on the Finalize stage is kept.</string>
+            </property>
+            <property name="text">
+             <string>Treat automatically detected Mixed pages as Color</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QCheckBox" name="passThroughContinuousToneCB">
+            <property name="toolTip">
+             <string>When Finalize assigns Grayscale or Color to a page, turn on Output pass-through for it (no binarization, despeckle or dewarping; only resolution and photo adjustments apply). Black and White and Mixed pages are processed as usual. You can still change pass-through per page on the Output stage.</string>
+            </property>
+            <property name="text">
+             <string>Pass through Grayscale and Color pages by default</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
         <widget class="QGroupBox" name="groupBox_3">
          <property name="title">
           <string>Deviation</string>

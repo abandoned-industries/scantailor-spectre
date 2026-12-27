@@ -15,6 +15,8 @@ const int ApplicationSettings::DEFAULT_TIFF_BW_COMPRESSION = COMPRESSION_CCITTFA
 const int ApplicationSettings::DEFAULT_TIFF_COLOR_COMPRESSION = COMPRESSION_LZW;
 const bool ApplicationSettings::DEFAULT_BLACK_ON_WHITE_DETECTION = true;
 const bool ApplicationSettings::DEFAULT_BLACK_ON_WHITE_DETECTION_OUTPUT = true;
+const bool ApplicationSettings::DEFAULT_SUPPRESS_MIXED_MODE = false;
+const bool ApplicationSettings::DEFAULT_PASS_THROUGH_CONTINUOUS_TONE = false;
 const bool ApplicationSettings::DEFAULT_HIGHLIGHT_DEVIATION = true;
 const double ApplicationSettings::DEFAULT_DESKEW_DEVIATION_COEF = 1.5;
 const double ApplicationSettings::DEFAULT_DESKEW_DEVIATION_THRESHOLD = 1.0;
@@ -42,6 +44,8 @@ const QString ApplicationSettings::TIFF_BW_COMPRESSION_KEY = "bw_compression";
 const QString ApplicationSettings::TIFF_COLOR_COMPRESSION_KEY = "color_compression";
 const QString ApplicationSettings::BLACK_ON_WHITE_DETECTION_KEY = "black_on_white_detection";
 const QString ApplicationSettings::BLACK_ON_WHITE_DETECTION_OUTPUT_KEY = "black_on_white_detection_at_output";
+const QString ApplicationSettings::SUPPRESS_MIXED_MODE_KEY = "suppress_mixed_color_mode";
+const QString ApplicationSettings::PASS_THROUGH_CONTINUOUS_TONE_KEY = "pass_through_continuous_tone_default";
 const QString ApplicationSettings::HIGHLIGHT_DEVIATION_KEY = "highlight_deviation";
 const QString ApplicationSettings::DESKEW_DEVIATION_COEF_KEY = "deskew_deviation_coef";
 const QString ApplicationSettings::DESKEW_DEVIATION_THRESHOLD_KEY = "deskew_deviation_threshold";
@@ -128,6 +132,22 @@ bool ApplicationSettings::isBlackOnWhiteDetectionOutputEnabled() const {
 
 void ApplicationSettings::setBlackOnWhiteDetectionOutputEnabled(bool enabled) {
   m_settings.setValue(getKey(BLACK_ON_WHITE_DETECTION_OUTPUT_KEY), enabled);
+}
+
+bool ApplicationSettings::isMixedModeSuppressed() const {
+  return m_settings.value(getKey(SUPPRESS_MIXED_MODE_KEY), DEFAULT_SUPPRESS_MIXED_MODE).toBool();
+}
+
+void ApplicationSettings::setMixedModeSuppressed(bool suppressed) {
+  m_settings.setValue(getKey(SUPPRESS_MIXED_MODE_KEY), suppressed);
+}
+
+bool ApplicationSettings::isPassThroughDefaultForContinuousTone() const {
+  return m_settings.value(getKey(PASS_THROUGH_CONTINUOUS_TONE_KEY), DEFAULT_PASS_THROUGH_CONTINUOUS_TONE).toBool();
+}
+
+void ApplicationSettings::setPassThroughDefaultForContinuousTone(bool enabled) {
+  m_settings.setValue(getKey(PASS_THROUGH_CONTINUOUS_TONE_KEY), enabled);
 }
 
 bool ApplicationSettings::isHighlightDeviationEnabled() const {

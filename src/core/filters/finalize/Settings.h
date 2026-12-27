@@ -37,6 +37,22 @@ inline ColorMode applyAutoColorModePolicy(ColorMode detectedMode, AutoColorModeP
   return detectedMode;
 }
 
+// Settings → Processing: "Treat Mixed pages as Color". Mixed detection is the
+// least reliable verdict; the user can opt to never auto-assign it.
+inline ColorMode applyMixedModeSuppression(ColorMode detectedMode, bool suppressMixed) {
+  if (suppressMixed && detectedMode == ColorMode::Mixed) {
+    return ColorMode::Color;
+  }
+  return detectedMode;
+}
+
+// Settings → Processing: "Pass through Grayscale and Color pages by default".
+// Decides the Output pass-through flag whenever Finalize assigns a mode
+// automatically; manual per-page choices are left alone by the callers.
+inline bool defaultPassThroughForMode(ColorMode mode, bool passThroughContinuousTone) {
+  return passThroughContinuousTone && (mode == ColorMode::Grayscale || mode == ColorMode::Color);
+}
+
 // Output image format
 enum class OutputFormat {
   TIFF,
