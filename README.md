@@ -2,17 +2,19 @@
 
 <img width="256" height="256" alt="scantailor-spectre" src="https://github.com/user-attachments/assets/a3988c3d-d80e-4089-9418-2bd8302b4b63" />
 
-**Version 2.0b9** | macOS (Apple Silicon) | Requires macOS 15 or later
+**Version 2.0b10** | macOS (Apple Silicon) | Requires macOS 15 or later
 
 ScanTailor Spectre turns scanned books into searchable PDFs. Start with a PDF or a folder of scans, split facing pages, straighten the text and set the margins. You can process a whole book at once and then adjust individual pages.
 
-## New in 2.0b9
+## New in 2.0b10
 
-**Right-to-left books.** When you import a PDF of a book that reads from right to left, you can put the right page of each spread first. The thumbnails, numbered output files and exported PDF all follow that order.
+**Keep the border around a photograph.** If part of a scan turns white in Output, open **Adjust** and check [Preserve full page](#preserve-full-page). You can keep the image right up to the page edges and still use cleanup tools.
 
-**Color mode defaults.** If a photograph runs behind a caption, you may want to keep the entire page in color. You can now set Finalize to choose Color whenever it detects a Mixed page. A second option lets Grayscale and Color pages skip cleanup in Output. Both options are off by default.
+**Change a page from Color to Grayscale.** If you already ran Output, Spectre updates the page image automatically. Grayscale now works even with pass-through on.
 
-See the [Quick Start](#quick-start) for import and processing, or go straight to [Color mode defaults](#color-mode-defaults). If you are upgrading from 2.0b3, the [2.0b7 notes](#version-20b7) describe the redesigned workspace and changes to keyboard navigation.
+**Refresh a thumbnail.** Right-click a page in the thumbnail strip and choose **Rebuild Thumbnail**. Select several pages to rebuild their previews together.
+
+See the [Quick Start](#quick-start) for import and processing, or go straight to [Color mode defaults](#color-mode-defaults). The [2.0b9 notes](#version-20b9) cover right-to-left PDF import. If you are upgrading from 2.0b3, the [2.0b7 notes](#version-20b7) describe the redesigned workspace and keyboard navigation.
 
 Use ScanTailor Spectre for works in the public domain or works you have permission to copy.
 
@@ -127,6 +129,8 @@ Straightens pages that were slightly tilted during scanning. Even 1-2° of tilt 
 
 **Thumbnail Filters:** The B, G, M, C pills in the **Pages** header filter pages by color mode (B&W, Grayscale, Mixed, Color). Mixed is independent, so you can review pages that combine text and photographs without also showing every color page. Click a button to show only pages of that type.
 
+**Rebuild a thumbnail.** At any stage, right-click a page in the thumbnail strip and choose **Rebuild Thumbnail**. To refresh several previews, select the pages and right-click one of them. Choose **Rebuild Thumbnails**. This refreshes the previews without changing the page settings.
+
 ### Stage 4: Page Box
 
 Defines the physical page boundaries within the scan. This is useful when the scanner captured more than just the page (scanner bed edges, background), or when you want to define a consistent page size across all scans.
@@ -144,7 +148,7 @@ In Manual mode, you can enter exact **Width** and **Height** values to set a spe
 
 ### Stage 5: Select Content
 
-Defines the **Content Box** — the area containing actual content like text and images. Everything outside this box becomes white margin in the final output. The content box is constrained within the page box set in the previous stage.
+Defines the **Content Box** — the area containing actual content like text and images. With **Fill margins** on, Output fills the area outside this box. If the box misses part of an illustration, you can keep the scan outside it with [Preserve full page](#preserve-full-page). The content box is constrained within the page box set in the previous stage.
 
 **When do you need this?** The Content Box identifies where text or images are so margins can be standardized. For most workflows, Auto mode handles this well, but you may need Manual adjustments for pages with unusual layouts (title pages, illustrations, fold-outs) or when auto-detection picks up shadows or artifacts as content.
 
@@ -187,6 +191,7 @@ Sets white space around content in the final output and page size.
 
 - **Top/Bottom/Left/Right** - Individual margin sizes
 - **Alignment** - Where content sits within the page
+- **Full bleed page** (press `F` in Margins) uses the page box as the output page and exempts it from size matching. This can change the page dimensions. To keep the current page size and show what is in the margins, use **Preserve full page** in Output.
 
 ### Stage 7: Finalize
 
@@ -206,16 +211,17 @@ Generated images belong to the project workflow; they are not the final PDF. Sav
 
 #### Color mode defaults
 
-Open **Settings → Processing → Color mode defaults** before running Finalize. These settings apply across projects. You can use either option on its own.
+Open **Settings → Processing → Color mode defaults** before running Finalize. These settings apply across projects. Each is optional and off by default.
 
 - **Treat automatically detected Mixed pages as Color** makes Finalize choose Color whenever it would otherwise choose Mixed. If you select Mixed yourself, Finalize keeps your choice.
+- **Preserve full page by default** keeps the scan outside the content box for pages without saved Output processing settings. You can override it in **Output**.
 - **Pass through Grayscale and Color pages by default** turns on pass-through in Output when Finalize assigns either mode. Black and White and Mixed pages still receive the usual processing.
 
-With both boxes checked, a page automatically detected as Mixed becomes a Color page with pass-through on. To make an exception, select the page in **Output** and press `P` to toggle pass-through.
+If you turn on both **Treat automatically detected Mixed pages as Color** and **Pass through Grayscale and Color pages by default**, a page automatically detected as Mixed becomes a Color page with pass-through on. To make an exception, select the page in **Output** and press `P` to toggle pass-through.
 
 ### Stage 8: Output
 
-Applies image processing to generate the output files. Options vary by color mode.
+Output creates a processed image for each page. Once Output has run, changing a page’s color mode in **Finalize** or **Output** automatically regenerates its image. This also works for selected pages. To update a PDF you exported earlier, export it again.
 
 **Output Resolution**: Sets the DPI of the output image. 400 DPI is the Library of Congress recommendation for most documents. Higher = sharper but larger files.
 
@@ -231,6 +237,18 @@ Applies image processing to generate the output files. Options vary by color mod
 - **Normalize Illumination** - Evens out lighting variations.
 - **Sharpen/Blur filters** - Enhance or soften the image.
 
+#### Preserve full page
+
+If a photograph loses its border in Output, the detected content box may be too small. Here’s how to keep the border, convert the page to grayscale and still use cleanup tools.
+
+1. Select the page or pages in **Output** and open **Adjust**.
+2. Choose **Grayscale** under **Mode** and turn off **Pass-through (skip processing)**.
+3. Check **Preserve full page**. Spectre keeps the image outside the content box up to the page edges, stopping at the split between facing pages.
+
+The page stays the same size. **Fill margins** and **Fill offcut** are disabled while this option is on. Turn it off to restore your previous fill choices. Spectre saves this setting for each page in the project.
+
+If the page itself is too small, check **Page Box** and **Margins**. Preserve full page cannot recover material outside the output page.
+
 #### Pass-through Mode
 
 Select **Pass-through (skip processing)** to keep the output resolution and photo adjustments while skipping binarization, despeckling and dewarping. For example, use it for these pages:
@@ -239,7 +257,7 @@ Select **Pass-through (skip processing)** to keep the output resolution and phot
 - Covers and illustrations that should remain untouched except for tonal adjustments
 - Pages where automatic processing produces poor results
 
-When pass-through is enabled, the page is scaled to output DPI and adjustments (brightness, contrast, auto levels) are applied, but no other processing occurs.
+Pass-through already keeps the full page, so the **Preserve full page** control is disabled. Spectre still scales the page to the output resolution and applies photo adjustments. Choose **Grayscale** to remove color or **Color** to keep it.
 
 #### Brightness & Contrast
 
@@ -446,6 +464,13 @@ Lastly, the first application I vibe-coded was a clone of the 1990s game Spectre
 The "spectre in the machine" draws on all of these. 
 
 ## Version History
+
+### Version 2.0b10
+
+- **Preserve full page** keeps scanned material in the margins while allowing cleanup. Choose it for selected pages in Output or set it as the default in Settings.
+- Changing color mode in Finalize or Output automatically updates previously generated page images.
+- Pass-through now honors Grayscale and keeps the neighboring page out of a slanted split.
+- Right-click a thumbnail at any stage to rebuild the preview for one page or a selection.
 
 ### Version 2.0b9
 

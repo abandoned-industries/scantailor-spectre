@@ -142,6 +142,14 @@ void ApplicationSettings::setMixedModeSuppressed(bool suppressed) {
   m_settings.setValue(getKey(SUPPRESS_MIXED_MODE_KEY), suppressed);
 }
 
+bool ApplicationSettings::preserveFullPageByDefault() const {
+  return m_settings.value(getKey(QStringLiteral("preserve_full_page_default")), false).toBool();
+}
+
+void ApplicationSettings::setPreserveFullPageByDefault(bool enabled) {
+  m_settings.setValue(getKey(QStringLiteral("preserve_full_page_default")), enabled);
+}
+
 bool ApplicationSettings::isPassThroughDefaultForContinuousTone() const {
   return m_settings.value(getKey(PASS_THROUGH_CONTINUOUS_TONE_KEY), DEFAULT_PASS_THROUGH_CONTINUOUS_TONE).toBool();
 }

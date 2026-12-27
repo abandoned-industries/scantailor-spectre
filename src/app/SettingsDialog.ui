@@ -290,6 +290,16 @@
            </widget>
           </item>
           <item>
+           <widget class="QCheckBox" name="preserveFullPageCB">
+            <property name="toolTip">
+             <string>Keep the scan outside the content box within the page boundaries. You can change this for individual pages in Output.</string>
+            </property>
+            <property name="text">
+             <string>Preserve full page by default</string>
+            </property>
+           </widget>
+          </item>
+          <item>
            <widget class="QCheckBox" name="passThroughContinuousToneCB">
             <property name="toolTip">
              <string>When Finalize assigns Grayscale or Color to a page, turn on Output pass-through for it (no binarization, despeckle or dewarping; only resolution and photo adjustments apply). Black and White and Mixed pages are processed as usual. You can still change pass-through per page on the Output stage.</string>

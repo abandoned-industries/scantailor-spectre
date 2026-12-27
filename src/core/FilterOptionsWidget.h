@@ -36,6 +36,9 @@ class FilterOptionsWidget : public QWidget {
    */
   void goToPage(const PageId& pageId);
 
+  // A manual mode change may need to run past Finalize to update existing files.
+  void colorModeEdited(const std::set<PageId>& pages);
+
   /**
    * \brief Request batch processing of specific pages.
    *

@@ -15,6 +15,9 @@
 // shared with the frozen-fixture writer.
 
 #include <ProjectReader.h>
+#include <ApplicationSettings.h>
+#include "filters/output/Filter.h"
+#include "filters/output/Settings.h"
 #include <StageSequence.h>
 
 #include <QDir>
@@ -51,6 +54,9 @@ BOOST_AUTO_TEST_CASE(save_load_save_is_identity) {
   ProjectModel model(scansDir);
   StageSequence stages(model.pages, makeNullAccessor());
   populateAllFilters(stages, model);
+  auto processing = stages.outputFilter()->settings()->getOutputProcessingParams(model.page1);
+  processing.setPreserveFullPage(true);
+  stages.outputFilter()->settings()->setOutputProcessingParams(model.page1, processing);
   const QString save0 = writeProjectXml(stages, model.pages, dir.filePath("save0.ScanTailor"), outDir);
   BOOST_REQUIRE(!save0.isEmpty());
 
@@ -63,6 +69,8 @@ BOOST_AUTO_TEST_CASE(save_load_save_is_identity) {
   BOOST_REQUIRE(reader1.success());
   StageSequence stages1(reader1.pages(), makeNullAccessor());
   reader1.readFilterSettings(stages1.filters());
+  BOOST_CHECK(stages1.outputFilter()->settings()->getOutputProcessingParams(model.page1).preserveFullPage());
+  BOOST_CHECK(!stages1.outputFilter()->settings()->getOutputProcessingParams(model.page2Left).preserveFullPage());
   const QString save1 = writeProjectXml(stages1, reader1.pages(), dir.filePath("save1.ScanTailor"), outDir);
   BOOST_REQUIRE(!save1.isEmpty());
 
@@ -104,6 +112,20 @@ BOOST_AUTO_TEST_CASE(save_load_save_is_identity) {
     BOOST_CHECK_MESSAGE(!el.isNull(), "missing filter section: " << name);
     BOOST_CHECK_MESSAGE(el.hasChildNodes() || el.hasAttributes(), "empty filter section: " << name);
   }
+}
+
+BOOST_AUTO_TEST_CASE(preference_supplies_default_without_overriding_page_choice) {
+  auto& prefs = ApplicationSettings::getInstance();
+  const bool previous = prefs.preserveFullPageByDefault();
+  prefs.setPreserveFullPageByDefault(true);
+  output::Settings output;
+  const PageId page(ImageId(QStringLiteral("synthetic.png")));
+  auto params = output.getOutputProcessingParams(page);
+  BOOST_CHECK(params.preserveFullPage());
+  params.setPreserveFullPage(false);
+  output.setOutputProcessingParams(page, params);
+  BOOST_CHECK(!output.getOutputProcessingParams(page).preserveFullPage());
+  prefs.setPreserveFullPageByDefault(previous);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

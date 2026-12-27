@@ -106,67 +106,28 @@ void OptionsWidget::colorModeChanged(int index) {
 
   const ColorMode mode = static_cast<ColorMode>(colorModeCombo->itemData(index).toInt());
 
-  // Apply to all selected pages if multiple are selected
-  applyColorModeToSelectedPages(mode);
-
-  emit reloadRequested();
+  auto pages = m_pageSelectionAccessor.selectedPages();
+  if (!pages.count(m_pageId)) {
+    pages = {m_pageId};
+  }
+  applyColorMode(pages, mode);
 }
 
-void OptionsWidget::applyColorModeToSelectedPages(ColorMode mode) {
-  const std::set<PageId> selectedPages = m_pageSelectionAccessor.selectedPages();
-
-  // Determine which pages to update
-  std::set<PageId> pagesToUpdate;
-  if (selectedPages.size() > 1 && selectedPages.find(m_pageId) != selectedPages.end()) {
-    pagesToUpdate = selectedPages;
-  } else {
-    pagesToUpdate.insert(m_pageId);
+void OptionsWidget::applyColorMode(const std::set<PageId>& pages, ColorMode mode) {
+  output::ColorMode outputMode = output::COLOR;
+  switch (mode) {
+    case ColorMode::BlackAndWhite: outputMode = output::BLACK_AND_WHITE; break;
+    case ColorMode::Grayscale: outputMode = output::GRAYSCALE; break;
+    case ColorMode::Mixed: outputMode = output::MIXED; break;
+    case ColorMode::Color: break;
   }
-
-  // Apply to all target pages
-  for (const PageId& pageId : pagesToUpdate) {
-    m_settings->setColorMode(pageId, mode);
-
-    // Also update output::Settings so the output filter uses this mode
+  for (const auto& page : pages) {
+    m_settings->setColorMode(page, mode);
     if (m_outputSettings) {
-      output::ColorMode outputMode;
-      switch (mode) {
-        case ColorMode::BlackAndWhite:
-          outputMode = output::BLACK_AND_WHITE;
-          break;
-        case ColorMode::Grayscale:
-          outputMode = output::GRAYSCALE;
-          break;
-        case ColorMode::Color:
-          outputMode = output::COLOR;
-          break;
-        case ColorMode::Mixed:
-          outputMode = output::MIXED;
-          break;
-        default:
-          outputMode = output::COLOR;
-          break;
-      }
-      // Read-modify-write the page's existing ColorParams so we don't stomp
-      // its BW options, ColorCommonOptions, or photo adjustments.
-      output::ColorParams colorParams = m_outputSettings->getParams(pageId).colorParams();
-      colorParams.setColorMode(outputMode);
-      colorParams.setColorModeUserSet(true);
-      m_outputSettings->setColorParams(pageId, colorParams);
+      m_outputSettings->setUserColorMode(page, outputMode);
     }
   }
-
-  if (pagesToUpdate.size() > 1) {
-    qDebug() << "Finalize: User set color mode to" << static_cast<int>(mode) << "for" << pagesToUpdate.size()
-             << "pages";
-    for (const PageId& pageId : pagesToUpdate) {
-      emit invalidateThumbnail(pageId);
-    }
-  } else {
-    qDebug() << "Finalize: User set color mode to" << static_cast<int>(mode) << "for page"
-             << m_pageId.imageId().filePath();
-    emit invalidateThumbnail(m_pageId);
-  }
+  emit colorModeEdited(pages);
 }
 
 void OptionsWidget::thresholdChanged(int value) {
@@ -183,47 +144,7 @@ void OptionsWidget::applyToClicked() {
 }
 
 void OptionsWidget::applyToConfirmed(const std::set<PageId>& pages) {
-  const ColorMode mode = m_settings->getColorMode(m_pageId);
-
-  for (const PageId& pageId : pages) {
-    m_settings->setColorMode(pageId, mode);
-
-    // Also update output::Settings so the output filter uses this mode
-    if (m_outputSettings) {
-      output::ColorMode outputMode;
-      switch (mode) {
-        case ColorMode::BlackAndWhite:
-          outputMode = output::BLACK_AND_WHITE;
-          break;
-        case ColorMode::Grayscale:
-          outputMode = output::GRAYSCALE;
-          break;
-        case ColorMode::Color:
-          outputMode = output::COLOR;
-          break;
-        case ColorMode::Mixed:
-          outputMode = output::MIXED;
-          break;
-        default:
-          outputMode = output::COLOR;
-          break;
-      }
-      // Read-modify-write the page's existing ColorParams so we don't stomp
-      // its BW options, ColorCommonOptions, or photo adjustments.
-      output::ColorParams colorParams = m_outputSettings->getParams(pageId).colorParams();
-      colorParams.setColorMode(outputMode);
-      colorParams.setColorModeUserSet(true);
-      m_outputSettings->setColorParams(pageId, colorParams);
-    }
-  }
-
-  for (const PageId& pageId : pages) {
-    emit invalidateThumbnail(pageId);
-  }
-
-  if (pages.find(m_pageId) != pages.end()) {
-    emit reloadRequested();
-  }
+  applyColorMode(pages, m_settings->getColorMode(m_pageId));
 }
 
 void OptionsWidget::clearCacheClicked() {

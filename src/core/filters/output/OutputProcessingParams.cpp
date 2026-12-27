@@ -18,7 +18,8 @@ OutputProcessingParams::OutputProcessingParams(const QDomElement& el)
       m_brightness(el.attribute("brightness").toDouble()),
       m_contrast(el.attribute("contrast").toDouble()),
       m_autoLevels(el.attribute("autoLevels") == "1"),
-      m_passThrough(el.attribute("passThrough") == "1") {}
+      m_passThrough(el.attribute("passThrough") == "1"),
+      m_preserveFullPage(el.attribute("preserveFullPage") == "1") {}
 
 QDomElement OutputProcessingParams::toXml(QDomDocument& doc, const QString& name) const {
   QDomElement el(doc.createElement(name));
@@ -28,13 +29,15 @@ QDomElement OutputProcessingParams::toXml(QDomDocument& doc, const QString& name
   el.setAttribute("contrast", m_contrast);
   el.setAttribute("autoLevels", m_autoLevels ? "1" : "0");
   el.setAttribute("passThrough", m_passThrough ? "1" : "0");
+  el.setAttribute("preserveFullPage", m_preserveFullPage ? "1" : "0");
   return el;
 }
 
 bool OutputProcessingParams::operator==(const OutputProcessingParams& other) const {
   return (m_autoZonesFound == other.m_autoZonesFound) && (m_blackOnWhiteSetManually == other.m_blackOnWhiteSetManually)
          && (m_brightness == other.m_brightness) && (m_contrast == other.m_contrast)
-         && (m_autoLevels == other.m_autoLevels) && (m_passThrough == other.m_passThrough);
+         && (m_autoLevels == other.m_autoLevels) && (m_passThrough == other.m_passThrough)
+         && (m_preserveFullPage == other.m_preserveFullPage);
 }
 
 bool OutputProcessingParams::operator!=(const OutputProcessingParams& other) const {

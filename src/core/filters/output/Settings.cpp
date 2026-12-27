@@ -2,6 +2,7 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include "Settings.h"
+#include "ApplicationSettings.h"
 
 #include <QDebug>
 #include <QString>
@@ -101,6 +102,23 @@ void Settings::setParams(const PageId& pageId, const Params& params) {
   const QMutexLocker locker(&m_mutex);
   qDebug() << "setParams called for page - params being stored externally";
   Utils::mapSetValue(m_perPageParams, pageId, params);
+}
+
+void Settings::setUserColorMode(const PageId& pageId, ColorMode mode) {
+  const QMutexLocker locker(&m_mutex);
+  auto& params = m_perPageParams[pageId];
+  auto color = params.colorParams();
+  color.setColorMode(mode);
+  color.setColorModeUserSet(true);
+  color.setColorModePresetSet(false);
+  params.setColorParams(color);
+  // A conversion to B&W or Mixed requires actual binarization.
+  if (mode == BLACK_AND_WHITE || mode == MIXED) {
+    const auto it = m_perPageOutputProcessingParams.find(pageId);
+    if (it != m_perPageOutputProcessingParams.end()) {
+      it->second.setPassThrough(false);
+    }
+  }
 }
 
 void Settings::setColorParams(const PageId& pageId, const ColorParams& prms) {
@@ -301,7 +319,9 @@ OutputProcessingParams Settings::getOutputProcessingParams(const PageId& pageId)
   if (it != m_perPageOutputProcessingParams.end()) {
     return it->second;
   } else {
-    return OutputProcessingParams();
+    OutputProcessingParams defaults;
+    defaults.setPreserveFullPage(ApplicationSettings::getInstance().preserveFullPageByDefault());
+    return defaults;
   }
 }
 

@@ -29,7 +29,8 @@ OutputImageParams::OutputImageParams(const QSize& outImageSize,
                                      bool forceWhiteBalance,
                                      const QColor& manualWhiteBalanceColor)
     : m_size(outImageSize),
-      m_renderVersion(CURRENT_RENDER_VERSION),
+      // Older pass-through files may contain RGB grayscale or pixels across a split.
+      m_renderVersion(outputProcessingParams.passThrough() ? CURRENT_RENDER_VERSION + 1 : CURRENT_RENDER_VERSION),
       m_contentRect(contentRect),
       m_cropArea(xform.resultingPreCropArea()),
       m_dpi(dpi),

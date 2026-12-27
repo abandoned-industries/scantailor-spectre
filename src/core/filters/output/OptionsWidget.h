@@ -178,6 +178,7 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
   void sendReloadRequested();
   void sendSelectedPagesBatchProcessingRequested();
 
+  void preserveFullPageToggled(bool checked);
   void passThroughToggled(bool checked);
 
  private:
@@ -196,12 +197,8 @@ class OptionsWidget : public FilterOptionsWidget, private Ui::OptionsWidget {
 
   void setupUiConnections();
 
-  void applyColorParamsToSelectedPages(bool triggerBatchProcessing = false);
-
   // Overlays only the current page's PhotoAdjustments onto each selected page,
   // preserving each target's colorMode / BW options / common color options.
-  // Use this for per-slider propagation; use applyColorParamsToSelectedPages
-  // only when the caller genuinely wants to copy the full ColorParams.
   void applyPhotoAdjustmentsToSelectedPages(bool triggerBatchProcessing = false);
 
   // Debounced commit: slider drags stage PhotoAdjustments in m_colorParams and

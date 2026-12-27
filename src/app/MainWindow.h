@@ -357,6 +357,8 @@ class MainWindow : public QMainWindow,
 
   void forcePageSplitLayout(page_split::LayoutType layoutType);
 
+  void colorModeEdited(const std::set<PageId>& pages);
+  void runSelectedPages(const std::set<PageId>& pages, bool refreshOutput);
   void setColorModeForSelectedPages(output::ColorMode mode);
 
   void insertImage(const ImageInfo& newImage, BeforeOrAfter beforeOrAfter, ImageId existing);
@@ -452,6 +454,8 @@ class MainWindow : public QMainWindow,
   std::unique_ptr<PdfExportFlow> m_pdfExportFlow;
   std::unique_ptr<WorkerThreadPool> m_workerThreadPool;
   std::unique_ptr<ProcessingTaskQueue> m_batchQueue;
+  bool m_refreshingOutput = false;
+  output::ColorMode m_pendingColorMode = output::AUTO_DETECT;
   std::unique_ptr<ProcessingTaskQueue> m_interactiveQueue;
   QStackedLayout* m_imageFrameLayout;
   QStackedLayout* m_optionsFrameLayout;

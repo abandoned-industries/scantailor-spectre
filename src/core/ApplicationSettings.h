@@ -62,6 +62,9 @@ class ApplicationSettings {
 
   void setMixedModeSuppressed(bool suppressed);
 
+  bool preserveFullPageByDefault() const;
+  void setPreserveFullPageByDefault(bool enabled);
+
   bool isPassThroughDefaultForContinuousTone() const;
 
   void setPassThroughDefaultForContinuousTone(bool enabled);

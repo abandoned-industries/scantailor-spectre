@@ -352,6 +352,7 @@ void OptionsWidget::preUpdateUI(const PageId& pageId) {
   // Update pass-through checkbox
   const OutputProcessingParams opp = m_settings->getOutputProcessingParams(pageId);
   passThroughCheckBox->setChecked(opp.passThrough());
+  preserveFullPageCB->setChecked(opp.preserveFullPage());
 
   updateDpiDisplay();
   updateColorsDisplay();
@@ -430,26 +431,28 @@ void OptionsWidget::distortionModelChanged(const dewarping::DistortionModel& mod
 }
 
 void OptionsWidget::colorModeChanged(const int idx) {
-  const int mode = colorModeSelector->itemData(idx).toInt();
-
-  // User selected a mode from the dropdown
-  m_colorParams.setColorMode((ColorMode) mode);
-  m_colorParams.setColorModeUserSet(true);  // Mark as user-set to prevent auto-detection override
-  m_settings->setColorParams(m_pageId, m_colorParams);
-  updateColorsDisplay();
-
-  // Also update finalize settings so finalize filter stays in sync
-  if (m_finalizeSettings) {
-    m_finalizeSettings->setColorMode(m_pageId, toFinalizeColorMode(static_cast<ColorMode>(mode)));
-    qDebug() << "Output: User set color mode to" << mode << "for page" << m_pageId.imageId().filePath()
-             << "- synced to finalize filter";
+  if (idx < 0 || m_pageId.isNull()) {
+    return;
   }
-
-  // Apply to all selected pages
-  applyColorParamsToSelectedPages(true);
-
-  emit invalidateThumbnail(m_pageId);
-  emit reloadRequested();
+  if (m_delayedPhotoAdjustCommit.isActive()) {
+    m_delayedPhotoAdjustCommit.stop();
+    commitPhotoAdjustments();
+  }
+  const auto mode = static_cast<ColorMode>(colorModeSelector->itemData(idx).toInt());
+  auto pages = m_pageSelectionAccessor.selectedPages();
+  if (!pages.count(m_pageId)) {
+    pages = {m_pageId};
+  }
+  for (const PageId& page : pages) {
+    m_settings->setUserColorMode(page, mode);
+    if (m_finalizeSettings) {
+      m_finalizeSettings->setColorMode(page, toFinalizeColorMode(mode));
+    }
+  }
+  // effectiveColorMode() reads Finalize, so synchronize it before redisplay.
+  m_colorParams = m_settings->getParams(m_pageId).colorParams();
+  updateColorsDisplay();
+  emit colorModeEdited(pages);
 }
 
 void OptionsWidget::thresholdMethodChanged(int idx) {
@@ -700,6 +703,25 @@ void OptionsWidget::photoAdjResetClicked() {
   }
 }
 
+void OptionsWidget::preserveFullPageToggled(bool checked) {
+  auto pages = m_pageSelectionAccessor.selectedPages();
+  if (!pages.count(m_pageId)) {
+    pages = {m_pageId};
+  }
+  for (const PageId& page : pages) {
+    auto params = m_settings->getOutputProcessingParams(page);
+    params.setPreserveFullPage(checked);
+    m_settings->setOutputProcessingParams(page, params);
+    emit invalidateThumbnail(page);
+  }
+  updateColorsDisplay();
+  if (pages.size() > 1) {
+    emit batchProcessingRequested(pages);
+  } else {
+    emit reloadRequested();
+  }
+}
+
 void OptionsWidget::passThroughToggled(bool checked) {
   OutputProcessingParams opp = m_settings->getOutputProcessingParams(m_pageId);
   opp.setPassThrough(checked);
@@ -788,9 +810,18 @@ void OptionsWidget::dpiChanged(const std::set<PageId>& pages, const Dpi& dpi) {
 }
 
 void OptionsWidget::applyColorsConfirmed(const std::set<PageId>& pages) {
+  const auto mode = effectiveColorMode();
+  const bool preserve = m_settings->getOutputProcessingParams(m_pageId).preserveFullPage();
   for (const PageId& pageId : pages) {
     m_settings->setColorParams(pageId, m_colorParams);
+    m_settings->setUserColorMode(pageId, mode);
     m_settings->setPictureShapeOptions(pageId, m_pictureShapeOptions);
+    auto processing = m_settings->getOutputProcessingParams(pageId);
+    processing.setPreserveFullPage(preserve);
+    m_settings->setOutputProcessingParams(pageId, processing);
+    if (m_finalizeSettings) {
+      m_finalizeSettings->setColorMode(pageId, toFinalizeColorMode(mode));
+    }
   }
 
   // Request batch processing of ALL pages (including current if present)
@@ -1303,8 +1334,9 @@ void OptionsWidget::updateColorsDisplay() {
   // Only DPI, brightness/contrast/auto-levels, and the pass-through checkbox itself remain active.
   // When pass-through is off, re-enable container widgets so the normal logic above takes effect.
   const bool pt = passThroughCheckBox->isChecked();
-  fillMarginsCB->setEnabled(!pt);
-  fillOffcutCB->setEnabled(!pt);
+  preserveFullPageCB->setEnabled(!pt);
+  fillMarginsCB->setEnabled(!pt && !preserveFullPageCB->isChecked());
+  fillOffcutCB->setEnabled(!pt && !preserveFullPageCB->isChecked());
   equalizeIlluminationCB->setEnabled(!pt);
   savitzkyGolaySmoothingCB->setEnabled(!pt);
   morphologicalSmoothingCB->setEnabled(!pt);
@@ -1595,6 +1627,7 @@ ColorMode OptionsWidget::effectiveColorMode() const {
 #define CONNECT(...) m_connectionManager.addConnection(connect(__VA_ARGS__))
 
 void OptionsWidget::setupUiConnections() {
+  CONNECT(preserveFullPageCB, SIGNAL(clicked(bool)), this, SLOT(preserveFullPageToggled(bool)));
   CONNECT(passThroughCheckBox, SIGNAL(clicked(bool)), this, SLOT(passThroughToggled(bool)));
   CONNECT(changeDpiButton, SIGNAL(clicked()), this, SLOT(changeDpiButtonClicked()));
   CONNECT(colorModeSelector, SIGNAL(currentIndexChanged(int)), this, SLOT(colorModeChanged(int)));
@@ -1707,43 +1740,11 @@ const DepthPerception& OptionsWidget::depthPerception() const {
   return m_depthPerception;
 }
 
-void OptionsWidget::applyColorParamsToSelectedPages(bool triggerBatchProcessing) {
-  const std::set<PageId> selectedPages = m_pageSelectionAccessor.selectedPages();
-
-  // Only apply to multiple pages if current page is in selection and there are multiple selected
-  if (selectedPages.size() > 1 && selectedPages.find(m_pageId) != selectedPages.end()) {
-    const ColorMode colorMode = effectiveColorMode();
-    std::set<PageId> pagesToReprocess;
-    m_colorParams.setColorMode(colorMode);
-    m_settings->setColorParams(m_pageId, m_colorParams);
-
-    for (const PageId& pageId : selectedPages) {
-      if (pageId == m_pageId) {
-        // Include current page in batch - it will be processed along with others
-        pagesToReprocess.insert(pageId);
-        continue;
-      }
-
-      m_settings->setColorParams(pageId, m_colorParams);
-      pagesToReprocess.insert(pageId);
-
-      // Also update finalize settings so finalize filter stays in sync
-      if (m_finalizeSettings) {
-        m_finalizeSettings->setColorMode(pageId, toFinalizeColorMode(colorMode));
-      }
-    }
-
-    if (triggerBatchProcessing && !pagesToReprocess.empty()) {
-      emit batchProcessingRequested(pagesToReprocess);
-    } else if (!pagesToReprocess.empty()) {
-      m_pendingSelectedPagesBatchProcessing.insert(pagesToReprocess.begin(), pagesToReprocess.end());
-      m_delayedSelectedPagesBatchProcessing.start(250);
-    }
-  }
-}
-
 void OptionsWidget::commitPhotoAdjustments() {
-  m_settings->setColorParams(m_pageId, m_colorParams);
+  // A pending slider timer can fire after a shortcut changed the color mode.
+  auto current = m_settings->getParams(m_pageId).colorParams();
+  current.setPhotoAdjustments(m_colorParams.photoAdjustments());
+  m_settings->setColorParams(m_pageId, current);
   applyPhotoAdjustmentsToSelectedPages(false);
 }
 

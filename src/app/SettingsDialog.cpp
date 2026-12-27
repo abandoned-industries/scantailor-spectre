@@ -53,6 +53,7 @@ SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent) {
   connect(ui.blackOnWhiteDetectionCB, SIGNAL(clicked(bool)), SLOT(blackOnWhiteDetectionToggled(bool)));
 
   ui.suppressMixedModeCB->setChecked(settings.isMixedModeSuppressed());
+  ui.preserveFullPageCB->setChecked(settings.preserveFullPageByDefault());
   ui.passThroughContinuousToneCB->setChecked(settings.isPassThroughDefaultForContinuousTone());
 
   ui.highlightDeviationCB->setChecked(settings.isHighlightDeviationEnabled());
@@ -96,6 +97,7 @@ void SettingsDialog::commitChanges() {
   settings.setBlackOnWhiteDetectionEnabled(ui.blackOnWhiteDetectionCB->isChecked());
   settings.setBlackOnWhiteDetectionOutputEnabled(ui.blackOnWhiteDetectionAtOutputCB->isChecked());
   settings.setMixedModeSuppressed(ui.suppressMixedModeCB->isChecked());
+  settings.setPreserveFullPageByDefault(ui.preserveFullPageCB->isChecked());
   settings.setPassThroughDefaultForContinuousTone(ui.passThroughContinuousToneCB->isChecked());
 
   {

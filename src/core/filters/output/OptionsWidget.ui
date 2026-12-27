@@ -152,10 +152,20 @@
            <item>
             <widget class="QCheckBox" name="passThroughCheckBox">
              <property name="toolTip">
-              <string>Skip heavy processing (binarization, despeckling, dewarping). Adjustments (brightness/contrast) still apply. Applies to all selected pages.</string>
+              <string>Skip heavy processing (binarization, despeckling, dewarping). Grayscale conversion and photo adjustments still apply. Applies to all selected pages.</string>
              </property>
              <property name="text">
               <string>Pass-through (skip processing)</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QCheckBox" name="preserveFullPageCB">
+             <property name="toolTip">
+              <string>Keep the scan beyond the content box, up to the split page and output edges. Cleanup and color settings still apply. Pass-through already keeps the full page.</string>
+             </property>
+             <property name="text">
+              <string>Preserve full page</string>
              </property>
             </widget>
            </item>

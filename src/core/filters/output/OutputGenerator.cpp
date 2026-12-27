@@ -333,14 +333,16 @@ void OutputGenerator::Processor::initParams() {
 void OutputGenerator::Processor::calcAreas() {
   m_targetSize = m_outRect.size().expandedTo(QSize(1, 1));
 
-  if (m_renderParams.fillOffcut()) {
+  // Keep the entire split page, never the neighboring half of a spread.
+  const bool preserve = m_outputProcessingParams.preserveFullPage();
+  if (preserve || m_renderParams.fillOffcut()) {
     m_preCropArea = m_xform.resultingPreCropArea();
   } else {
     const QPolygonF imageRectInOutputCs = m_xform.transform().map(m_xform.origRect());
     m_preCropArea = imageRectInOutputCs.intersected(QRectF(m_outRect));
   }
 
-  m_croppedContentArea = m_preCropArea.intersected(QRectF(m_renderParams.fillMargins() ? m_contentRect : m_outRect));
+  m_croppedContentArea = m_preCropArea.intersected(QRectF(!preserve && m_renderParams.fillMargins() ? m_contentRect : m_outRect));
   m_croppedContentRect = m_croppedContentArea.boundingRect().toRect();
   m_croppedContentArea = PolygonUtils::round(m_croppedContentArea.intersected(QRectF(m_croppedContentRect)));
   if (m_croppedContentRect.isEmpty()) {

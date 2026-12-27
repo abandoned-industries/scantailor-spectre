@@ -38,6 +38,9 @@ class OutputProcessingParams {
   bool autoLevels() const { return m_autoLevels; }
   void setAutoLevels(bool val) { m_autoLevels = val; }
 
+  bool preserveFullPage() const { return m_preserveFullPage; }
+  void setPreserveFullPage(bool val) { m_preserveFullPage = val; }
+
   bool passThrough() const { return m_passThrough; }
   void setPassThrough(bool val) { m_passThrough = val; }
 
@@ -48,6 +51,7 @@ class OutputProcessingParams {
   double m_contrast;
   bool m_autoLevels;
   bool m_passThrough;
+  bool m_preserveFullPage = false;
 };
 
 

@@ -120,6 +120,9 @@ class ThumbnailPixmapCache {
    */
   void ensureThumbnailExists(const ImageId& imageId, const QImage& image);
 
+  // Force an asynchronous decode, bypassing both memory and disk.
+  void rebuildThumbnail(const ImageId& imageId);
+
   /**
    * \brief Re-create and replace the existing thumnail.
    *

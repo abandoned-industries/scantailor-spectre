@@ -11,6 +11,8 @@
 
 #include <QDir>
 #include <QPainter>
+#include <QPainterPath>
+#include <Grayscale.h>
 #include <algorithm>
 #include <boost/bind/bind.hpp>
 #include <cmath>
@@ -53,6 +55,9 @@ namespace output {
 namespace {
 // Write output image in the appropriate format based on OutputFileNameGenerator settings
 bool writeOutputImage(const QString& filePath, const QImage& image, const OutputFileNameGenerator& outFileNameGen) {
+  // A replacement can have the same length and timestamp as the previous
+  // image. Keep downstream OCR, export and thumbnail readers off stale data.
+  ImageLoader::invalidate(filePath);
   const OutputImageFormat format = outFileNameGen.outputFormat();
   switch (format) {
     case OutputImageFormat::JPEG:
@@ -377,12 +382,18 @@ FilterResultPtr Task::process(const TaskStatus& status,
                                     OutsidePixels::assumeColor(Qt::white));
 
       // Place onto white canvas of the full output size
-      outImg = QImage(outputRect.size(), croppedImg.format());
+      // QPainter cannot target indexed canvases.
+      outImg = QImage(outputRect.size(), QImage::Format_RGB32);
       outImg.fill(Qt::white);
       const int offsetX = croppedRect.left() - outputRect.left();
       const int offsetY = croppedRect.top() - outputRect.top();
       {
         QPainter painter(&outImg);
+        // A deskewed or slanted split is not rectangular. Its bounding box
+        // alone can include a strip from the neighboring page.
+        QPainterPath clip;
+        clip.addPolygon(preCropArea.translated(-outputRect.topLeft()));
+        painter.setClipPath(clip);
         painter.drawImage(offsetX, offsetY, croppedImg);
       }
 
@@ -449,6 +460,13 @@ FilterResultPtr Task::process(const TaskStatus& status,
         outImg = work.convertToFormat(outImg.format());
       }
 
+      // Pass-through skips cleanup, not the requested color conversion.
+      if (params.colorParams().colorMode() == GRAYSCALE) {
+        outImg = toGrayscale(outImg);
+      }
+      outImg.setDotsPerMeterX(Dpm(params.outputDpi()).horizontal());
+      outImg.setDotsPerMeterY(Dpm(params.outputDpi()).vertical());
+      status.throwIfCancelled();
       bool invalidateParams = false;
       if (!writeOutputImage(outFilePath, outImg, m_outFileNameGen)) {
         invalidateParams = true;
@@ -499,6 +517,7 @@ FilterResultPtr Task::process(const TaskStatus& status,
                                 writeAutomask ? &automaskImg : nullptr, writeSpecklesFile ? &specklesImg : nullptr,
                                 m_dbg.get(), m_pageId, m_settings);
 
+      status.throwIfCancelled();
       params = m_settings->getParams(m_pageId);
 
       if (((params.dewarpingOptions().dewarpingMode() == AUTO)

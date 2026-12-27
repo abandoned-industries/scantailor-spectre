@@ -2,6 +2,12 @@
 // Use of this source code is governed by the GNU GPLv3 license that can be found in the LICENSE file.
 
 #include <QAbstractButton>
+#include <QElapsedTimer>
+#include <QApplication>
+#include <QTemporaryDir>
+#include <QPixmap>
+#include <QThread>
+#include "ThumbnailPixmapCache.h"
 
 #include <boost/test/unit_test.hpp>
 
@@ -122,6 +128,37 @@ BOOST_AUTO_TEST_CASE(selected_page_mode_edit_invalidates_exactly_the_written_sco
 
   BOOST_CHECK_EQUAL(recorder.allCount, 0);
   BOOST_CHECK((recorder.pages == std::set<PageId>{current.id(), other1.id(), other2.id()}));
+}
+
+BOOST_AUTO_TEST_CASE(rebuild_replaces_stale_memory_and_disk_thumbnails) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  const ImageId image(dir.filePath("page.png"));
+  const QString thumbs = dir.filePath("thumbs");
+  QImage source(50, 50, QImage::Format_RGB32);
+  source.fill(Qt::blue);
+  BOOST_REQUIRE(source.save(image.filePath()));
+  QPixmap pixmap;
+  {
+    ThumbnailPixmapCache cache(thumbs, QSize(64, 64), 4, 16);
+    QImage stale(source);
+    stale.fill(Qt::red);
+    cache.recreateThumbnail(image, stale);
+    BOOST_REQUIRE(cache.loadFromCache(image, pixmap) == ThumbnailPixmapCache::LOADED);
+    BOOST_CHECK(pixmap.toImage().pixelColor(5, 5) == Qt::red);
+    cache.rebuildThumbnail(image);
+    cache.rebuildThumbnail(image);  // A queued or in-flight rebuild must also complete.
+    QElapsedTimer elapsed;
+    elapsed.start();
+    while (cache.loadFromCache(image, pixmap) != ThumbnailPixmapCache::LOADED && elapsed.elapsed() < 5000) {
+      QApplication::processEvents();
+      QThread::msleep(2);
+    }
+    BOOST_CHECK(pixmap.toImage().pixelColor(5, 5) == Qt::blue);
+  }
+  ThumbnailPixmapCache reopened(thumbs, QSize(64, 64), 4, 16);
+  BOOST_REQUIRE(reopened.loadNow(image, pixmap) == ThumbnailPixmapCache::LOADED);
+  BOOST_CHECK(pixmap.toImage().pixelColor(5, 5) == Qt::blue);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

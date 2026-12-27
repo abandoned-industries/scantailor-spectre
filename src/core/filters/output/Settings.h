@@ -48,6 +48,8 @@ class Settings {
 
   bool isParamsNull(const PageId& pageId) const;
 
+  void setUserColorMode(const PageId& pageId, ColorMode mode);
+
   void setColorParams(const PageId& pageId, const ColorParams& prms);
 
   void setPictureShapeOptions(const PageId& pageId, PictureShapeOptions pictureShapeOptions);

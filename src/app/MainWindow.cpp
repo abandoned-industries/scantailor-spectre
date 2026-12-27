@@ -126,6 +126,7 @@
 #include "filters/deskew/Task.h"
 #include "filters/fix_orientation/CacheDrivenTask.h"
 #include "filters/fix_orientation/Task.h"
+#include "ThumbnailPixmapCache.h"
 #include "filters/output/CacheDrivenTask.h"
 #include "filters/output/ColorParams.h"
 #include "filters/output/Filter.h"
@@ -539,6 +540,9 @@ MainWindow::MainWindow(bool restoreGeometry)
 }
 
 MainWindow::~MainWindow() {
+  // Destroying the thumbnail scene can reset the scrollbar after its
+  // selection leader has already been destroyed.
+  disconnect(thumbView->verticalScrollBar(), nullptr, this, nullptr);
   leaveReviewMode(false);
   m_interactiveQueue->cancelAndClear();
   if (m_batchQueue) {
@@ -1254,25 +1258,28 @@ void MainWindow::setOptionsWidget(FilterOptionsWidget* widget, const Ownership o
   // will probably delete the options panel, which could be
   // responsible for the emission of this signal.  Qt doesn't
   // like when we delete an object while it's emitting a signal.
-  connect(widget, SIGNAL(reloadRequested()), this, SLOT(reloadRequested()), Qt::QueuedConnection);
-  connect(widget, SIGNAL(invalidateThumbnail(const PageId&)), this, SLOT(invalidateThumbnail(const PageId&)));
-  connect(widget, SIGNAL(invalidateThumbnail(const PageInfo&)), this, SLOT(invalidateThumbnail(const PageInfo&)));
-  connect(widget, SIGNAL(invalidateAllThumbnails()), this, SLOT(invalidateAllThumbnails()));
-  connect(widget, SIGNAL(goToPage(const PageId&)), this, SLOT(goToPage(const PageId&)));
+  // A page refresh temporarily removes and then reuses the same panel.
+  const auto queuedOnce = static_cast<Qt::ConnectionType>(Qt::QueuedConnection | Qt::UniqueConnection);
+  connect(widget, SIGNAL(reloadRequested()), this, SLOT(reloadRequested()), queuedOnce);
+  connect(widget, SIGNAL(invalidateThumbnail(const PageId&)), this, SLOT(invalidateThumbnail(const PageId&)), Qt::UniqueConnection);
+  connect(widget, SIGNAL(invalidateThumbnail(const PageInfo&)), this, SLOT(invalidateThumbnail(const PageInfo&)), Qt::UniqueConnection);
+  connect(widget, SIGNAL(invalidateAllThumbnails()), this, SLOT(invalidateAllThumbnails()), Qt::UniqueConnection);
+  connect(widget, SIGNAL(goToPage(const PageId&)), this, SLOT(goToPage(const PageId&)), Qt::UniqueConnection);
+  connect(widget, &FilterOptionsWidget::colorModeEdited, this, &MainWindow::colorModeEdited, Qt::UniqueConnection);
   connect(widget, SIGNAL(batchProcessingRequested(const std::set<PageId>&)), this,
-          SLOT(batchProcessPages(const std::set<PageId>&)));
+          SLOT(batchProcessPages(const std::set<PageId>&)), Qt::UniqueConnection);
   // Output destination and encoding controls live only on Finalize.
   // Check the signal itself rather than including finalize/OptionsWidget.h
   // here; several filters generate a same-named ui_OptionsWidget.h.
   if (widget->metaObject()->indexOfSignal("outputDirectoryChanged(QString)") >= 0) {
     connect(widget, SIGNAL(outputDirectoryChanged(const QString&)),
-            this, SLOT(outputDirectoryChanged(const QString&)));
+            this, SLOT(outputDirectoryChanged(const QString&)), Qt::UniqueConnection);
     connect(widget, SIGNAL(outputFormatSettingChanged(int)),
-            this, SLOT(outputFormatSettingChanged(int)));
+            this, SLOT(outputFormatSettingChanged(int)), Qt::UniqueConnection);
     connect(widget, SIGNAL(tiffCompressionSettingChanged(int)),
-            this, SLOT(tiffCompressionSettingChanged(int)));
+            this, SLOT(tiffCompressionSettingChanged(int)), Qt::UniqueConnection);
     connect(widget, SIGNAL(jpegQualitySettingChanged(int)),
-            this, SLOT(jpegQualitySettingChanged(int)));
+            this, SLOT(jpegQualitySettingChanged(int)), Qt::UniqueConnection);
   }
 }  // MainWindow::setOptionsWidget
 
@@ -1335,7 +1342,34 @@ void MainWindow::invalidateAllThumbnails() {
   m_thumbSequence->invalidateAllThumbnails();
 }
 
+void MainWindow::colorModeEdited(const std::set<PageId>& pages) {
+  if (!isFinalizeOrOutputFilter() || !isProjectLoaded() || isBatchProcessingInProgress()) {
+    return;
+  }
+  std::set<PageId> rendered;
+  const auto settings = m_stages->outputFilter()->settings();
+  for (const PageId& id : pages) {
+    // Finalize alone must not start producing files for an unrendered book.
+    if (settings->getOutputParams(id) || QFileInfo::exists(m_outFileNameGen.filePathFor(id))) {
+      rendered.insert(id);
+    }
+    invalidateThumbnail(id);
+  }
+  if (m_curFilter == m_stages->outputFilterIdx()) {
+    rendered = pages;
+  }
+  if (!rendered.empty()) {
+    runSelectedPages(rendered, true);
+  } else if (pages.count(m_thumbSequence->selectionLeader().id())) {
+    reloadRequested();
+  }
+}
+
 void MainWindow::batchProcessPages(const std::set<PageId>& pages) {
+  runSelectedPages(pages, false);
+}
+
+void MainWindow::runSelectedPages(const std::set<PageId>& pages, bool refreshOutput) {
   if (pages.empty() || !isProjectLoaded()) {
     return;
   }
@@ -1351,6 +1385,7 @@ void MainWindow::batchProcessPages(const std::set<PageId>& pages) {
 
   m_batchQueue = std::make_unique<ProcessingTaskQueue>();
 
+  const int target = refreshOutput ? m_stages->outputFilterIdx() : m_curFilter;
   // Get the page sequence to look up PageInfo
   const PageSequence pageSequence = m_pages->toPageSequence(PAGE_VIEW);
 
@@ -1358,7 +1393,7 @@ void MainWindow::batchProcessPages(const std::set<PageId>& pages) {
   for (const PageId& pageId : pages) {
     const PageInfo& pageInfo = pageSequence.pageAt(pageId);
     if (!pageInfo.isNull()) {
-      m_batchQueue->addProcessingTask(pageInfo, createCompositeTask(pageInfo, m_curFilter, /*batch=*/true, m_debug));
+      m_batchQueue->addProcessingTask(pageInfo, createCompositeTask(pageInfo, target, /*batch=*/true, m_debug));
     }
   }
 
@@ -1367,15 +1402,18 @@ void MainWindow::batchProcessPages(const std::set<PageId>& pages) {
     return;
   }
 
+  m_refreshingOutput = refreshOutput;
   startBatchTimer();
-  focusButton->setChecked(true);
+  if (!refreshOutput) {
+    focusButton->setChecked(true);
+  }
 
   removeFilterOptionsWidget();
   filterList->setBatchProcessingInProgress(true);
   filterList->setEnabled(false);
 
   if (m_batchStageLabel) {
-    m_batchStageLabel->setText(m_stages->filterAt(m_curFilter)->getName());
+    m_batchStageLabel->setText(m_stages->filterAt(target)->getName());
   }
   updateBatchProgress(0, m_batchQueue->totalPages());
 
@@ -1392,7 +1430,7 @@ void MainWindow::batchProcessPages(const std::set<PageId>& pages) {
   }
 
   PageInfo page = m_batchQueue->selectedPage();
-  if (!page.isNull()) {
+  if (!refreshOutput && !page.isNull()) {
     m_thumbSequence->setSelection(page.id());
   }
   // Display the batch processing screen.
@@ -1615,6 +1653,8 @@ void MainWindow::pageContextMenuRequested(const PageInfo& pageInfo_, const QPoin
 
   menu.addSeparator();
 
+  const auto thumbnailPages = selectedPages();
+  QAction* rebuild = menu.addAction(thumbnailPages.size() > 1 ? tr("Rebuild Thumbnails") : tr("Rebuild Thumbnail"));
   QAction* processFromHere = menu.addAction(iconProvider.getIcon("play"), tr("Process from here..."));
 
   QAction* convertToBlackAndWhite = nullptr;
@@ -1640,6 +1680,21 @@ void MainWindow::pageContextMenuRequested(const PageInfo& pageInfo_, const QPoin
     forcePageSplitLayout(page_split::SINGLE_PAGE_UNCUT);
   } else if (action == resetAutoLayout) {
     forcePageSplitLayout(page_split::AUTO_LAYOUT_TYPE);
+  } else if (action == rebuild && m_thumbnailCache) {
+    std::set<ImageId> images;
+    for (const PageId& id : thumbnailPages) {
+      images.insert(id.imageId());
+      const QString path = m_outFileNameGen.filePathFor(id);
+      if (QFileInfo::exists(path)) {
+        images.insert(ImageId(path));
+      }
+    }
+    for (const ImageId& image : images) {
+      m_thumbnailCache->rebuildThumbnail(image);
+    }
+    for (const PageId& id : thumbnailPages) {
+      invalidateThumbnail(id);
+    }
   } else if (action == processFromHere) {
     startBatchProcessingFrom(pageInfo);
   } else if (convertToBlackAndWhite && action == convertToBlackAndWhite) {
@@ -2366,8 +2421,11 @@ void MainWindow::stopBatchProcessing(MainAreaAction mainArea, bool resetAutoMode
   m_twoPassBatchInProgress = false;
   m_twoPassTargetFilter = -1;
 
+  const bool refreshingOutput = m_refreshingOutput;
+  m_refreshingOutput = false;
+  m_pendingColorMode = output::AUTO_DETECT;
   const PageInfo page(m_batchQueue->selectedPage());
-  if (!page.isNull()) {
+  if (!refreshingOutput && !page.isNull()) {
     m_thumbSequence->setSelection(page.id());
   }
 
@@ -2386,7 +2444,9 @@ void MainWindow::stopBatchProcessing(MainAreaAction mainArea, bool resetAutoMode
       break;
   }
 
-  resetThumbSequence(currentPageOrderProvider());
+  if (!refreshingOutput) {
+    resetThumbSequence(currentPageOrderProvider());
+  }
 }
 
 void MainWindow::filterResult(const BackgroundTaskPtr& task, const FilterResultPtr& result) {
@@ -2438,6 +2498,15 @@ void MainWindow::filterResult(const BackgroundTaskPtr& task, const FilterResultP
   if (isBatchProcessingInProgress()) {
     if (m_batchQueue->allProcessed()) {
       refreshStageStatuses();
+      if (m_refreshingOutput) {
+        // An automatic edit must not move the selection, beep or jump to page one.
+        const auto pending = m_pendingColorMode;
+        stopBatchProcessing(pending == output::AUTO_DETECT ? UPDATE_MAIN_AREA : CLEAR_MAIN_AREA);
+        if (pending != output::AUTO_DETECT) {
+          setColorModeForSelectedPages(pending);
+        }
+        return;
+      }
       // Check if we're in a two-pass batch and need to start the second pass
       if (m_twoPassBatchInProgress && m_twoPassTargetFilter >= 0) {
         // First pass (Page Layout) is complete. Now start the second pass (Output).
@@ -2544,7 +2613,7 @@ void MainWindow::filterResult(const BackgroundTaskPtr& task, const FilterResultP
     }
 
     const PageInfo page(m_batchQueue->selectedPage());
-    if (!page.isNull()) {
+    if (!m_refreshingOutput && !page.isNull()) {
       m_thumbSequence->setSelection(page.id());
     }
   }
@@ -3619,6 +3688,13 @@ void MainWindow::forcePageSplitLayout(page_split::LayoutType layoutType) {
 }
 
 void MainWindow::setColorModeForSelectedPages(output::ColorMode mode) {
+  if (isBatchProcessingInProgress()) {
+    if (m_refreshingOutput) {
+      // Serialize rapid keyboard edits. Never let an earlier write win.
+      m_pendingColorMode = mode;
+    }
+    return;
+  }
   const std::set<PageId> pages = selectedPages();
   if (!pages.empty() && m_stages) {
     auto outputSettings = m_stages->outputFilter()->settings();
@@ -3633,38 +3709,20 @@ void MainWindow::setColorModeForSelectedPages(output::ColorMode mode) {
       case output::GRAYSCALE:
         finalizeMode = finalize::ColorMode::Grayscale;
         break;
-      case output::COLOR:
       case output::MIXED:
+        finalizeMode = finalize::ColorMode::Mixed;
+        break;
+      case output::COLOR:
       default:
         finalizeMode = finalize::ColorMode::Color;
         break;
     }
 
     for (const PageId& pageId : pages) {
-      // Update Output settings
-      output::ColorParams colorParams = outputSettings->getParams(pageId).colorParams();
-      colorParams.setColorMode(mode);
-      colorParams.setColorModeUserSet(true);
-      outputSettings->setColorParams(pageId, colorParams);
-
-      // Update Finalize settings
+      outputSettings->setUserColorMode(pageId, mode);
       finalizeSettings->setColorMode(pageId, finalizeMode);
     }
-    for (const PageId& pageId : pages) {
-      m_thumbSequence->invalidateThumbnail(pageId);
-    }
-
-    // reloadRequested() only re-dispatches the current page. When several
-    // pages were converted, re-render all of them now through the same
-    // selected-pages batch path the Output options panel uses
-    // (batchProcessingRequested -> batchProcessPages). That path refuses to
-    // start while another batch is running, so fall back to the current-page
-    // reload in that case rather than queuing a second batch.
-    if (pages.size() > 1 && !isBatchProcessingInProgress()) {
-      batchProcessPages(pages);
-    } else {
-      reloadRequested();
-    }
+    colorModeEdited(pages);
   }
 }
 

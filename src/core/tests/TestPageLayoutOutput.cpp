@@ -6,6 +6,10 @@
 #include <PageId.h>
 
 #include <QImage>
+#include <QTemporaryDir>
+#include <ImageLoader.h>
+#include <ThumbnailPixmapCache.h>
+#include "filters/output/Task.h"
 #include <QLinearGradient>
 #include <QPainter>
 #include <QPolygonF>
@@ -250,6 +254,87 @@ BOOST_AUTO_TEST_CASE(output_render_version_invalidates_legacy_cache) {
   currentElement.removeAttribute(QStringLiteral("renderVersion"));
   const output::OutputImageParams legacy(currentElement);
   BOOST_CHECK(!current.matches(legacy));
+}
+
+BOOST_AUTO_TEST_CASE(manual_mode_changes_rerender_saved_pixels_and_keep_page_boundaries) {
+  QTemporaryDir dir;
+  BOOST_REQUIRE(dir.isValid());
+  QImage src(400, 400, QImage::Format_RGB32);
+  src.setDotsPerMeterX(11811);
+  src.setDotsPerMeterY(11811);
+  src.fill(Qt::white);
+  {
+    QPainter painter(&src);
+    painter.fillRect(QRect(25, 20, 60, 40), Qt::red);    // Above the content box.
+    painter.fillRect(QRect(60, 150, 90, 100), Qt::blue);
+    painter.fillRect(QRect(235, 10, 60, 40), Qt::black);  // Other side of split.
+  }
+  const QString source = dir.filePath("synthetic-edges.png");
+  BOOST_REQUIRE(src.save(source));
+  const PageId id{ImageId(source)};
+  auto names = std::make_shared<FileNameDisambiguator>();
+  names->registerFile(source);
+  OutputFileNameGenerator files(names, dir.path(), Qt::LeftToRight);
+  auto cache = std::make_shared<ThumbnailPixmapCache>(dir.filePath("cache"), QSize(128, 128), 20, 20);
+  auto settings = std::make_shared<output::Settings>();
+  output::Params params;
+  params.setOutputDpi(Dpi(300, 300));
+  auto color = params.colorParams();
+  auto common = color.colorCommonOptions();
+  common.setFillMargins(true);
+  common.setFillOffcut(false);
+  common.setFillingColor(output::FILL_WHITE);
+  color.setColorCommonOptions(common);
+  params.setColorParams(color);
+  settings->setParams(id, params);
+
+  const FilterData input(src);
+  ImageTransformation xform(input.xform());
+  QPolygonF split;
+  split << QPointF(0, 0) << QPointF(190, 0) << QPointF(300, 400) << QPointF(0, 400) << QPointF(0, 0);
+  xform.setPreCropArea(split);
+  const FilterData page(input, xform);
+  const QPolygonF content(QRectF(40, 100, 130, 210));
+  output::Task task(nullptr, settings, cache, id, files, output::TAB_OUTPUT, true, false);
+  auto render = [&](output::ColorMode mode, bool pass, bool preserve) {
+    settings->setUserColorMode(id, mode);
+    auto processing = settings->getOutputProcessingParams(id);
+    processing.setPassThrough(pass);
+    processing.setPreserveFullPage(preserve);
+    settings->setOutputProcessingParams(id, processing);
+    task.process(NullTaskStatus(), page, content);
+    ImageLoader::invalidate(files.filePathFor(id));
+    return ImageLoader::load(files.filePathFor(id));
+  };
+  QImage cropped = render(output::COLOR, false, false);
+  BOOST_REQUIRE(!cropped.isNull());
+  BOOST_CHECK_GT(qGray(cropped.pixel(50, 40)), 245);
+  for (bool pass : {false, true}) {
+    QImage rgb = render(output::COLOR, pass, !pass);
+    BOOST_REQUIRE(rgb.size() == QSize(300, 400));
+    BOOST_CHECK(!rgb.allGray());
+    BOOST_CHECK_LT(qGray(rgb.pixel(50, 40)), 180);
+    BOOST_CHECK_GT(qGray(rgb.pixel(260, 30)), 245);
+    QImage gray = render(output::GRAYSCALE, pass, !pass);
+    BOOST_REQUIRE(gray.size() == rgb.size());
+    BOOST_CHECK(gray.allGray());
+    BOOST_CHECK_EQUAL(gray.depth(), 8);
+    BOOST_CHECK_LT(qGray(gray.pixel(50, 40)), 180);
+    BOOST_CHECK_GT(qGray(gray.pixel(260, 30)), 245);
+    BOOST_CHECK(settings->getOutputProcessingParams(id).passThrough() == pass);
+  }
+  BOOST_CHECK_GT(qGray(render(output::GRAYSCALE, false, false).pixel(50, 40)), 245);
+}
+
+BOOST_AUTO_TEST_CASE(preserve_full_page_round_trips_and_invalidates_output) {
+  QDomDocument doc;
+  output::OutputProcessingParams old(doc.createElement("processing-params"));
+  BOOST_CHECK(!old.preserveFullPage());
+  auto preserved = old;
+  preserved.setPreserveFullPage(true);
+  const output::OutputProcessingParams restored(preserved.toXml(doc, "processing-params"));
+  BOOST_CHECK(restored == preserved);
+  BOOST_CHECK(restored != old);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
